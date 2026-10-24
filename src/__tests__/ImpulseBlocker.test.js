@@ -414,12 +414,37 @@ test('it can add new websites to the block list', () => {
 
   const impulseBlocker = new ImpulseBlocker(storageHandler);
 
-  const newWebsiteToBlock = 'www.example.com';
+  const newWebsiteToBlock = 'www.another-example.com';
 
   return impulseBlocker.addToBlockList(newWebsiteToBlock).then(() => {
     expect(storageHandler.getBlockedWebsites).toHaveBeenCalledTimes(1);
     expect(storageHandler.setBlockedWebsites).toHaveBeenCalledTimes(1);
   });
+});
+
+test.each([
+  ['youtube.com', 'youtube.com'],
+  ['youtube.com', 'https://WWW.YouTube.com:8080/watch'],
+  ['https://www.youtube.com/watch', 'youtube.com'],
+])('re-adding %s as %s preserves its saved scope and metadata', async (storedDomain, input) => {
+  const savedSite = {
+    domain: storedDomain,
+    includeSubdomains: false,
+    createdAt: '2020-01-01',
+    timesBlocked: 7,
+  };
+  let sites = [savedSite];
+  storageHandler.getBlockedWebsites = jest.fn(async () => ({ sites }));
+  storageHandler.setBlockedWebsites = jest.fn(async (updatedSites) => { sites = updatedSites; });
+  const blocker = new ImpulseBlocker(storageHandler);
+
+  expect(await blocker.addToBlockList(input)).toBe('youtube.com');
+
+  expect(storageHandler.setBlockedWebsites).not.toHaveBeenCalled();
+  expect(sites).toEqual([savedSite]);
+  expect(await blocker.getBlockedSites()).toEqual([{ ...savedSite, domain: 'youtube.com' }]);
+  expect(await blocker.isDomainBlocked('youtube.com')).toBe(true);
+  expect(await blocker.isDomainBlocked('music.youtube.com')).toBe(false);
 });
 
 test('it normalizes urls before adding them to the block list', () => {

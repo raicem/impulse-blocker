@@ -368,6 +368,13 @@ class ImpulseBlocker {
     }
 
     return this.storageHandler.getBlockedWebsites().then(({ sites }) => {
+      const alreadyBlocked = sites.some((site) => (
+        ImpulseBlocker.normalizeStoredDomain(site.domain) === domainToBlock
+      ));
+      if (alreadyBlocked) {
+        return domainToBlock;
+      }
+
       const updatedWebsites = [...sites, Website.create(domainToBlock)];
 
       return this.storageHandler
