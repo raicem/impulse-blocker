@@ -13,10 +13,10 @@ export default function DomainListItem({
             type="checkbox"
             checked={includeSubdomains !== false}
             disabled={disabled}
-            aria-label={`Include subdomains for ${domain}`}
+            aria-label={`Block subdomains of ${domain} as well`}
             onChange={(event) => onScopeChange(domain, event.target.checked)}
           />
-          Include subdomains
+          Block subdomains as well
         </label>
       </div>
       <button

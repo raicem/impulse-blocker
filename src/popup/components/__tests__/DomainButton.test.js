@@ -18,14 +18,15 @@ async function renderDomainButton(domain, matchingDomains) {
 
 test('a subdomain blocked by a parent directs the user to settings', async () => {
   const renderer = await renderDomainButton('music.youtube.com', ['youtube.com']);
-  expect(renderer.root.findByType('p').children.join('')).toBe('Blocked by youtube.com');
-  expect(renderer.root.findByType('button').children.join('')).toBe('Manage blocked sites');
+  const button = renderer.root.findByType('button');
+  expect(button.children.join('')).toBe('Manage block of youtube.com');
+  expect(button.props.className).toBe('button button-manage');
   renderer.unmount();
 });
 
 test('removing an explicit rule cannot offer access when a parent also blocks it', async () => {
   const renderer = await renderDomainButton('music.youtube.com', ['music.youtube.com', 'youtube.com']);
-  expect(renderer.root.findByType('button').children.join('')).toBe('Manage blocked sites');
+  expect(renderer.root.findByType('button').children.join('')).toBe('Manage block of youtube.com');
   renderer.unmount();
 });
 

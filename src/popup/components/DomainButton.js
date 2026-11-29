@@ -68,9 +68,10 @@ export default class DomainButton extends React.Component {
     if (this.state.parentDomain) {
       return (
         <div className="add-domain-section">
-          <p>Blocked by {this.state.parentDomain}</p>
-          <button className="button" onClick={openOptionsPage}>
-            Manage blocked sites
+          <button className="button button-manage" onClick={openOptionsPage}>
+            Manage block of
+            {' '}
+            {this.state.parentDomain}
           </button>
         </div>
       );

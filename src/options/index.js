@@ -192,7 +192,7 @@ class Options extends React.Component {
             </form>
             <hr />
             <p className="blocklist__help">
-              Uncheck include subdomains to block only the listed domain and its www. address.
+              Uncheck “Block subdomains as well” to block only the listed domain and its www. address.
             </p>
             {this.state.error && <p role="alert">{this.state.error}</p>}
             <ul className="blocklist__list">

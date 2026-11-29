@@ -146,7 +146,7 @@ async function runInExtension(driver, operation) {
 }
 
 async function setSubdomainScope(driver, checked) {
-  const locator = By.css('input[aria-label="Include subdomains for youtube.localhost"]');
+  const locator = By.css('input[aria-label="Block subdomains of youtube.localhost as well"]');
   const checkbox = await driver.wait(until.elementLocated(locator), timeout);
   if ((await checkbox.isSelected()) !== checked) {
     await checkbox.click();
@@ -169,7 +169,7 @@ async function assertSubdomainBlocking(driver, optionsUrl, targetUrl) {
 
   await openOptions(driver, optionsUrl);
   await addSite(driver, 'youtube.localhost');
-  const checkbox = By.css('input[aria-label="Include subdomains for youtube.localhost"]');
+  const checkbox = By.css('input[aria-label="Block subdomains of youtube.localhost as well"]');
   assert.equal(await driver.findElement(checkbox).isSelected(), true);
   await waitForText(driver, By.css('.header__link'), 'v1.5.0');
 

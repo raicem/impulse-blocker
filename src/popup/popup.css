@@ -84,6 +84,10 @@ form {
   background-color: darkred;
 }
 
+.button-manage {
+  background-color: #6a6a6a;
+}
+
 .button--pause {
   background-color: rgb(255, 165, 0);
 }
