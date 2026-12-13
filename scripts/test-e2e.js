@@ -228,7 +228,7 @@ async function assertSubdomainBlocking(driver, optionsUrl, targetUrl) {
   await addSite(driver, 'youtube.localhost');
   const checkbox = By.css('input[aria-label="Block subdomains of youtube.localhost as well"]');
   assert.equal(await driver.findElement(checkbox).isSelected(), true);
-  await waitForText(driver, By.css('.header__link'), 'v1.5.0');
+  await waitForText(driver, By.css('.header__link'), 'v1.6.0');
 
   console.log('Checking legacy entries without a subdomain setting...');
   await runInExtension(driver, function legacyEntry() {

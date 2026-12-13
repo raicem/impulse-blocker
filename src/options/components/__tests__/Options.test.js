@@ -11,7 +11,7 @@ import Options from '../Options';
 global.browser = {
   runtime: {
     sendMessage: jest.fn(),
-    getManifest: () => ({ version: '1.5.0' }),
+    getManifest: () => ({ version: '1.6.0' }),
   },
 };
 
