@@ -3,8 +3,12 @@ import PropTypes from 'prop-types';
 
 export default function CancelPauseButton(props) {
   return (
-    <button className="button button--unpause" onClick={e => props.onClick(e)}>
-      {`Cancel Pause - ${props.remainingTime}`}
+    <button
+      type="button"
+      className="button button--unpause"
+      onClick={(e) => props.onClick(e)}
+    >
+      {`Cancel pause · ${props.remainingTime}`}
     </button>
   );
 }

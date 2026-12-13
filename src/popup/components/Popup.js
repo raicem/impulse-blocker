@@ -186,17 +186,23 @@ export default class Popup extends React.Component {
     const { pendingAction } = this.state;
 
     return (
-      <div>
+      <div className="popup">
         <header className="header">
+          <h5 className="header__title">Impulse Blocker</h5>
           {isLoaded && !pendingAction && (
-            <a href="" className="header__options" onClick={this.handleOptionsClick}>
-              <img className="options-icon" src={cogs} alt="Options" />
+            <a
+              href=""
+              className="header__options"
+              title="Settings"
+              aria-label="Settings"
+              onClick={this.handleOptionsClick}
+            >
+              <img className="options-icon" src={cogs} alt="" />
             </a>
           )}
-          <h5 className="header__title">Impulse Blocker</h5>
         </header>
         {isLoaded && (
-          <main>
+          <main className="popup__main">
             {pendingAction ? (
               <WaitCountdown
                 label={pendingAction.label}

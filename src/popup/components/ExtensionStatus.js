@@ -4,6 +4,12 @@ import ExtensionStatusTypes from '../../enums/extensionStatus';
 import PauseSection from './Pause/PauseSection';
 import SettingTypes from '../../enums/settings';
 
+const STATUS_LABELS = {
+  [ExtensionStatusTypes.ON]: 'Blocker is on',
+  [ExtensionStatusTypes.OFF]: 'Blocker is off',
+  [ExtensionStatusTypes.PAUSED]: 'Blocker is paused',
+};
+
 export default class ExtensionStatus extends React.Component {
   getSetting(key) {
     return this.props.extensionSettings.find((item) => item.key === key);
@@ -20,39 +26,47 @@ export default class ExtensionStatus extends React.Component {
   }
 
   render() {
+    const { extensionStatus } = this.props;
+    const statusModifier = extensionStatus ? ` status-card--${extensionStatus}` : '';
+    const statusLabel = STATUS_LABELS[extensionStatus] || 'Blocker';
+
     return (
       <div>
-        {this.showOnOfButtonSettingIsOn() && (
-          <form>
-            <div className="form-group">
-              <input
-                type="radio"
-                name="status"
-                id="on"
-                value="on"
-                checked={this.props.extensionStatus === ExtensionStatusTypes.ON}
-                onChange={() => this.props.onStatusChange(ExtensionStatusTypes.ON)}
-              />
-              <label htmlFor="on">On</label>
-            </div>
-            <div className="form-group">
-              <input
-                type="radio"
-                name="status"
-                id="off"
-                value="off"
-                checked={
-                  this.props.extensionStatus === ExtensionStatusTypes.OFF
-                }
-                onChange={() => this.props.onStatusChange(ExtensionStatusTypes.OFF)}
-              />
-              <label htmlFor="off">Off</label>
-            </div>
-          </form>
-        )}
+        <div className={`status-card${statusModifier}`}>
+          <div className="status-card__info">
+            <span className="status-card__dot" aria-hidden="true" />
+            <span className="status-card__title">{statusLabel}</span>
+          </div>
+          {this.showOnOfButtonSettingIsOn() && (
+            <form className="status-toggle">
+              <div className="status-toggle__option">
+                <input
+                  type="radio"
+                  name="status"
+                  id="on"
+                  value="on"
+                  checked={extensionStatus === ExtensionStatusTypes.ON}
+                  onChange={() => this.props.onStatusChange(ExtensionStatusTypes.ON)}
+                />
+                <label htmlFor="on">On</label>
+              </div>
+              <div className="status-toggle__option">
+                <input
+                  type="radio"
+                  name="status"
+                  id="off"
+                  value="off"
+                  checked={extensionStatus === ExtensionStatusTypes.OFF}
+                  onChange={() => this.props.onStatusChange(ExtensionStatusTypes.OFF)}
+                />
+                <label htmlFor="off">Off</label>
+              </div>
+            </form>
+          )}
+        </div>
         <PauseSection
           pausedUntil={this.props.pausedUntil}
-          extensionStatus={this.props.extensionStatus}
+          extensionStatus={extensionStatus}
           extensionSettings={this.props.extensionSettings}
           onPause={this.props.onPause}
           onChange={this.props.onRefresh}
