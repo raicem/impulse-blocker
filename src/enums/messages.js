@@ -12,6 +12,7 @@ const messages = {
   PAUSE_BLOCKER: 'pauseBlocker',
   UNPAUSE_BLOCKER: 'unpauseBlocker',
   UPDATE_EXTENSION_SETTING: 'updateExtensionSetting',
+  RECORD_BYPASS_ATTEMPT: 'recordBypassAttempt',
 };
 
 Object.freeze(messages);

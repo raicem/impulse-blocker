@@ -1,28 +1,14 @@
 import React from 'react';
-import MessageTypes from '../../enums/messages';
+import PropTypes from 'prop-types';
 import SettingTypes from '../../enums/settings';
 
 export default class SettingsSection extends React.Component {
   constructor(props) {
     super(props);
 
-    this.state = { extensionSettings: [] };
-
     this.handleSettingsChange = this.handleSettingsChange.bind(this);
     this.isSettingChecked = this.isSettingChecked.bind(this);
     this.getSettingValue = this.getSettingValue.bind(this);
-  }
-
-  componentDidMount() {
-    browser.runtime
-      .sendMessage({
-        type: MessageTypes.GET_EXTENSION_STATUS,
-      })
-      .then((statusResponse) => {
-        this.setState({
-          extensionSettings: statusResponse.extensionSettings,
-        });
-      });
   }
 
   handleSettingsChange(e, key) {
@@ -34,21 +20,11 @@ export default class SettingsSection extends React.Component {
       value = SettingTypes.OFF;
     }
 
-    browser.runtime
-      .sendMessage({
-        type: MessageTypes.UPDATE_EXTENSION_SETTING,
-        key,
-        value,
-      })
-      .then((response) => {
-        this.setState({
-          extensionSettings: response,
-        });
-      });
+    this.props.onSettingChange(key, value);
   }
 
   getSettingValue(settingKey) {
-    const setting = this.state.extensionSettings.find(
+    const setting = this.props.extensionSettings.find(
       (item) => item.key === settingKey,
     );
 
@@ -116,23 +92,24 @@ export default class SettingsSection extends React.Component {
           </div>
           <div className="form-group">
             <input
-              id="holdToConfirm"
-              name="holdToConfirm"
+              id="delayBeforeStopping"
+              name="delayBeforeStopping"
               type="checkbox"
               checked={this.isSettingChecked(
-                SettingTypes.HOLD_TO_CONFIRM_PAUSE,
+                SettingTypes.DELAY_BEFORE_STOPPING,
               )}
               onChange={(e) => {
                 this.handleSettingsChange(
                   e,
-                  SettingTypes.HOLD_TO_CONFIRM_PAUSE,
+                  SettingTypes.DELAY_BEFORE_STOPPING,
                 );
               }}
             />
             <div className="form-group__text">
-              <label htmlFor="holdToConfirm">Hold to confirm pause</label>
+              <label htmlFor="delayBeforeStopping">Wait before stopping blocker</label>
               <p className="form-group__description">
-                Requires holding a pause button before the pause starts.
+                Adds an increasing wait time before pausing, turning off, or
+                unblocking sites while the blocker is active.
               </p>
             </div>
           </div>
@@ -141,3 +118,13 @@ export default class SettingsSection extends React.Component {
     );
   }
 }
+
+SettingsSection.defaultProps = {
+  extensionSettings: [],
+  onSettingChange: () => {},
+};
+
+SettingsSection.propTypes = {
+  extensionSettings: PropTypes.arrayOf(PropTypes.object),
+  onSettingChange: PropTypes.func,
+};

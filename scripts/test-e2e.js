@@ -112,6 +112,14 @@ async function assertOptionsPage(driver, optionsUrl) {
   await openOptions(driver, optionsUrl);
   assert.equal(await driver.findElement(By.id('onOffButton')).isSelected(), true);
   assert.equal(await driver.findElement(By.id('pauseButtons')).isSelected(), true);
+  assert.equal(await driver.findElement(By.id('delayBeforeStopping')).isSelected(), true);
+
+  await driver.executeScript('arguments[0].click()', await driver.findElement(By.id('delayBeforeStopping')));
+  await waitForText(driver, By.css('.wait-section__label'), 'Disabling wait before stopping');
+  await driver.wait(async () => !(await driver.findElement(By.id('delayBeforeStopping')).isSelected()), timeout);
+
+  await openOptions(driver, optionsUrl);
+  assert.equal(await driver.findElement(By.id('delayBeforeStopping')).isSelected(), false);
 }
 
 async function assertBlocked(driver, targetUrl) {

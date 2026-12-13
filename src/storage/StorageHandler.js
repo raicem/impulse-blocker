@@ -19,11 +19,11 @@ const StorageHandler = {
 
   getPausedUntil: () => browser.storage.local.get('pausedUntil'),
 
-  getPauseCount: () => browser.storage.local.get(['pauseCount', 'pauseCountDate']),
+  getBypassAttemptCount: () => browser.storage.local.get(['bypassAttemptCount', 'bypassAttemptCountDate']),
 
-  setPauseCount: (count, date) => browser.storage.local.set({
-    pauseCount: count,
-    pauseCountDate: date,
+  setBypassAttemptCount: (count, date) => browser.storage.local.set({
+    bypassAttemptCount: count,
+    bypassAttemptCountDate: date,
   }),
 
   updateSetting: (key, value) => StorageHandler.getSettings().then((storage) => {

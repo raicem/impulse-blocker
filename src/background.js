@@ -19,6 +19,7 @@ const messageHandlers = {
   [MessageTypes.PAUSE_BLOCKER]: (req) => blocker.pause(req.duration),
   [MessageTypes.UNPAUSE_BLOCKER]: blocker.start,
   [MessageTypes.UPDATE_EXTENSION_SETTING]: (req) => blocker.updateSetting(req.key, req.value),
+  [MessageTypes.RECORD_BYPASS_ATTEMPT]: () => blocker.incrementTodaysBypassAttemptCount(),
   [MessageTypes.GET_BLOCKED_DOMAINS_LIST]: blocker.getBlockedDomains,
   [MessageTypes.GET_BLOCKED_SITES_LIST]: () => blocker.getBlockedSites(),
   [MessageTypes.GET_MATCHING_BLOCKED_DOMAINS]: (req) => blocker.getMatchingBlockedDomains(req.domain),
@@ -55,7 +56,7 @@ browser.runtime.onInstalled.addListener(() => {
     const freshInstallSettings = [
       ...defaultSettings,
       {
-        key: SettingTypes.HOLD_TO_CONFIRM_PAUSE,
+        key: SettingTypes.DELAY_BEFORE_STOPPING,
         value: SettingTypes.ON,
       },
     ];
@@ -66,24 +67,31 @@ browser.runtime.onInstalled.addListener(() => {
       });
     }
 
+    const legacyHoldSetting = storage.extensionSettings.find(
+      (setting) => setting.key === 'holdToConfirmPause',
+    );
+    const normalizedSettings = storage.extensionSettings.filter(
+      (setting) => setting.key !== 'holdToConfirmPause',
+    );
+
     const updatedInstallSettings = [
       ...defaultSettings,
       {
-        key: SettingTypes.HOLD_TO_CONFIRM_PAUSE,
-        value: SettingTypes.OFF,
+        key: SettingTypes.DELAY_BEFORE_STOPPING,
+        value: legacyHoldSetting ? legacyHoldSetting.value : SettingTypes.OFF,
       },
     ];
 
     const missingSettings = updatedInstallSettings.filter((defaultSetting) => (
-      !storage.extensionSettings.some((setting) => setting.key === defaultSetting.key)
+      !normalizedSettings.some((setting) => setting.key === defaultSetting.key)
     ));
 
-    if (missingSettings.length === 0) {
+    if (!legacyHoldSetting && missingSettings.length === 0) {
       return null;
     }
 
     return browser.storage.local.set({
-      extensionSettings: [...storage.extensionSettings, ...missingSettings],
+      extensionSettings: [...normalizedSettings, ...missingSettings],
     });
   });
 

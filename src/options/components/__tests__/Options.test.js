@@ -1,0 +1,251 @@
+import React from 'react';
+import TestRenderer, { act } from 'react-test-renderer';
+
+import ExtensionStatusTypes from '../../../enums/extensionStatus';
+import MessageTypes from '../../../enums/messages';
+import SettingTypes from '../../../enums/settings';
+import WaitCountdown from '../../../components/WaitCountdown';
+import { MIN_WAIT_DURATION_MS } from '../../../utils/waitDuration';
+import Options from '../Options';
+
+global.browser = {
+  runtime: {
+    sendMessage: jest.fn(),
+    getManifest: () => ({ version: '1.5.0' }),
+  },
+};
+
+function createMessageHandler({
+  sites = [{ domain: 'example.com', includeSubdomains: true }],
+  extensionStatus = ExtensionStatusTypes.ON,
+  pausedUntil = null,
+  bypassAttemptCount = 0,
+  extensionSettings = [
+    { key: SettingTypes.SHOW_ON_OFF_BUTTONS_IN_POPUP, value: SettingTypes.ON },
+    { key: SettingTypes.SHOW_PAUSE_BUTTONS_IN_POPUP, value: SettingTypes.ON },
+    { key: SettingTypes.DELAY_BEFORE_STOPPING, value: SettingTypes.ON },
+  ],
+} = {}) {
+  let currentSites = sites;
+  let currentStatus = extensionStatus;
+  let currentAttempts = bypassAttemptCount;
+  let currentSettings = extensionSettings;
+
+  return async (message) => {
+    switch (message.type) {
+      case MessageTypes.GET_BLOCKED_SITES_LIST:
+        return currentSites;
+      case MessageTypes.GET_EXTENSION_STATUS:
+        return {
+          extensionStatus: currentStatus,
+          pausedUntil,
+          bypassAttemptCount: currentAttempts,
+          extensionSettings: currentSettings,
+        };
+      case MessageTypes.RECORD_BYPASS_ATTEMPT:
+        currentAttempts += 1;
+        return currentAttempts;
+      case MessageTypes.UPDATE_EXTENSION_STATUS:
+        currentStatus = message.parameter;
+        return true;
+      case MessageTypes.START_ALLOWING_DOMAIN:
+        currentSites = currentSites.filter((s) => s.domain !== message.domain);
+        return true;
+      case MessageTypes.START_BLOCKING_DOMAIN:
+        currentSites = [...currentSites, { domain: message.domain, includeSubdomains: true }];
+        return message.domain;
+      case MessageTypes.UPDATE_SUBDOMAIN_BLOCKING:
+        currentSites = currentSites.map((s) => (
+          s.domain === message.domain ? { ...s, includeSubdomains: message.includeSubdomains } : s
+        ));
+        return currentSites;
+      case MessageTypes.UPDATE_EXTENSION_SETTING:
+        currentSettings = [
+          ...currentSettings.filter((s) => s.key !== message.key),
+          { key: message.key, value: message.value },
+        ];
+        return currentSettings;
+      default:
+        return null;
+    }
+  };
+}
+
+async function renderOptions(options = {}) {
+  global.browser.runtime.sendMessage.mockImplementation(createMessageHandler(options));
+  let renderer;
+  await act(async () => {
+    renderer = TestRenderer.create(<Options />);
+  });
+  return renderer;
+}
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  jest.setSystemTime(new Date('2026-08-31T12:00:00.000Z'));
+  global.browser.runtime.sendMessage.mockReset();
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+test('turning blocker off waits before stopping and canceling does not increase the duration', async () => {
+  const renderer = await renderOptions();
+
+  const turnOffButton = renderer.root.findAllByType('button')
+    .find((btn) => btn.children.join('') === 'Turn blocker off');
+
+  await act(async () => {
+    turnOffButton.props.onClick();
+  });
+
+  expect(renderer.root.findByType(WaitCountdown).props.label).toBe('Turning blocker off');
+  expect(renderer.root.findByType(WaitCountdown).props.waitDuration).toBe(3000);
+  expect(global.browser.runtime.sendMessage).not.toHaveBeenCalledWith(
+    expect.objectContaining({ type: MessageTypes.UPDATE_EXTENSION_STATUS }),
+  );
+
+  const cancelButton = renderer.root.findByType(WaitCountdown).findByType('button');
+  await act(async () => {
+    cancelButton.props.onClick();
+  });
+
+  expect(renderer.root.findAllByType(WaitCountdown).length).toBe(0);
+  expect(global.browser.runtime.sendMessage).not.toHaveBeenCalledWith({
+    type: MessageTypes.RECORD_BYPASS_ATTEMPT,
+  });
+
+  await act(async () => {
+    turnOffButton.props.onClick();
+  });
+
+  expect(renderer.root.findByType(WaitCountdown).props.waitDuration).toBe(3000);
+
+  await act(async () => {
+    jest.advanceTimersByTime(MIN_WAIT_DURATION_MS);
+  });
+
+  expect(global.browser.runtime.sendMessage).toHaveBeenCalledWith({
+    type: MessageTypes.RECORD_BYPASS_ATTEMPT,
+  });
+  expect(global.browser.runtime.sendMessage).toHaveBeenCalledWith({
+    type: MessageTypes.UPDATE_EXTENSION_STATUS,
+    parameter: ExtensionStatusTypes.OFF,
+  });
+  expect(renderer.root.findAllByType(WaitCountdown).length).toBe(0);
+
+  renderer.unmount();
+});
+
+test('deleting a blocked site waits before removing it', async () => {
+  const renderer = await renderOptions();
+
+  const deleteButton = renderer.root.findAllByType('button')
+    .find((btn) => btn.children.join('') === 'Delete');
+
+  await act(async () => {
+    deleteButton.props.onClick();
+  });
+
+  expect(renderer.root.findByType(WaitCountdown).props.label).toBe('Removing example.com');
+  expect(global.browser.runtime.sendMessage).not.toHaveBeenCalledWith(
+    expect.objectContaining({ type: MessageTypes.START_ALLOWING_DOMAIN }),
+  );
+
+  await act(async () => {
+    jest.advanceTimersByTime(MIN_WAIT_DURATION_MS);
+  });
+
+  expect(global.browser.runtime.sendMessage).toHaveBeenCalledWith({
+    type: MessageTypes.START_ALLOWING_DOMAIN,
+    domain: 'example.com',
+  });
+
+  renderer.unmount();
+});
+
+test('unchecking subdomain blocking waits while checking it executes immediately', async () => {
+  const renderer = await renderOptions({
+    sites: [{ domain: 'example.com', includeSubdomains: true }],
+  });
+
+  const scopeCheckbox = renderer.root.findByProps({
+    'aria-label': 'Block subdomains of example.com as well',
+  });
+
+  await act(async () => {
+    scopeCheckbox.props.onChange({ target: { checked: false } });
+  });
+
+  expect(renderer.root.findByType(WaitCountdown).props.label).toBe('Allowing subdomains of example.com');
+  expect(global.browser.runtime.sendMessage).not.toHaveBeenCalledWith(
+    expect.objectContaining({ type: MessageTypes.UPDATE_SUBDOMAIN_BLOCKING }),
+  );
+
+  await act(async () => {
+    jest.advanceTimersByTime(MIN_WAIT_DURATION_MS);
+  });
+
+  expect(global.browser.runtime.sendMessage).toHaveBeenCalledWith({
+    type: MessageTypes.UPDATE_SUBDOMAIN_BLOCKING,
+    domain: 'example.com',
+    includeSubdomains: false,
+  });
+
+  const updatedCheckbox = renderer.root.findByProps({
+    'aria-label': 'Block subdomains of example.com as well',
+  });
+  await act(async () => {
+    updatedCheckbox.props.onChange({ target: { checked: true } });
+  });
+
+  expect(renderer.root.findAllByType(WaitCountdown).length).toBe(0);
+  expect(global.browser.runtime.sendMessage).toHaveBeenCalledWith({
+    type: MessageTypes.UPDATE_SUBDOMAIN_BLOCKING,
+    domain: 'example.com',
+    includeSubdomains: true,
+  });
+
+  renderer.unmount();
+});
+
+test('disabling the wait setting itself requires waiting while active', async () => {
+  const renderer = await renderOptions();
+
+  const delayCheckbox = renderer.root.findByProps({ id: 'delayBeforeStopping' });
+
+  await act(async () => {
+    delayCheckbox.props.onChange({ preventDefault: jest.fn() });
+  });
+
+  expect(renderer.root.findByType(WaitCountdown).props.label).toBe('Disabling wait before stopping');
+  expect(global.browser.runtime.sendMessage).not.toHaveBeenCalledWith(
+    expect.objectContaining({ type: MessageTypes.UPDATE_EXTENSION_SETTING }),
+  );
+
+  await act(async () => {
+    jest.advanceTimersByTime(MIN_WAIT_DURATION_MS);
+  });
+
+  expect(global.browser.runtime.sendMessage).toHaveBeenCalledWith({
+    type: MessageTypes.UPDATE_EXTENSION_SETTING,
+    key: SettingTypes.DELAY_BEFORE_STOPPING,
+    value: SettingTypes.OFF,
+  });
+
+  // Once disabled, turning the blocker off happens immediately.
+  const turnOffButton = renderer.root.findAllByType('button')
+    .find((btn) => btn.children.join('') === 'Turn blocker off');
+  await act(async () => {
+    turnOffButton.props.onClick();
+  });
+
+  expect(renderer.root.findAllByType(WaitCountdown).length).toBe(0);
+  expect(global.browser.runtime.sendMessage).toHaveBeenCalledWith({
+    type: MessageTypes.UPDATE_EXTENSION_STATUS,
+    parameter: ExtensionStatusTypes.OFF,
+  });
+
+  renderer.unmount();
+});

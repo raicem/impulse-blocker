@@ -228,7 +228,6 @@ class ImpulseBlocker {
 
     if (setStatus) {
       await this.storageHandler.setStatus(extensionStatus.PAUSED);
-      await this.incrementTodaysPauseCount();
     }
 
     await this.storageHandler.setPausedUntil(pausedUntil);
@@ -241,28 +240,31 @@ class ImpulseBlocker {
     }, 1000 * duration);
   }
 
-  getTodaysPauseCount() {
+  getTodaysBypassAttemptCount() {
     const today = dayjs().format("YYYY-MM-DD");
 
-    return this.storageHandler.getPauseCount().then((storage) => {
-      const { pauseCount, pauseCountDate } = storage;
+    return this.storageHandler.getBypassAttemptCount().then((storage) => {
+      const { bypassAttemptCount, bypassAttemptCountDate } = storage;
 
-      if (pauseCountDate !== today) {
+      if (bypassAttemptCountDate !== today) {
         return 0;
       }
 
-      return pauseCount || 0;
+      return bypassAttemptCount || 0;
     });
   }
 
-  incrementTodaysPauseCount() {
+  incrementTodaysBypassAttemptCount() {
     const today = dayjs().format("YYYY-MM-DD");
 
-    return this.storageHandler.getPauseCount().then((storage) => {
-      const { pauseCount, pauseCountDate } = storage;
-      const countToday = pauseCountDate === today ? pauseCount || 0 : 0;
+    return this.storageHandler.getBypassAttemptCount().then((storage) => {
+      const { bypassAttemptCount, bypassAttemptCountDate } = storage;
+      const countToday = bypassAttemptCountDate === today ? bypassAttemptCount || 0 : 0;
+      const nextCount = countToday + 1;
 
-      return this.storageHandler.setPauseCount(countToday + 1, today);
+      return this.storageHandler
+        .setBypassAttemptCount(nextCount, today)
+        .then(() => nextCount);
     });
   }
 
@@ -335,14 +337,14 @@ class ImpulseBlocker {
       this.storageHandler.getStatus(),
       this.storageHandler.getSettings(),
       this.storageHandler.getPausedUntil(),
-      this.getTodaysPauseCount(),
+      this.getTodaysBypassAttemptCount(),
     ];
 
     return Promise.all(promises).then((results) => ({
       extensionStatus: results[0].status,
       extensionSettings: results[1].extensionSettings,
       pausedUntil: results[2].pausedUntil,
-      pauseCount: results[3],
+      bypassAttemptCount: results[3],
     }));
   }
 

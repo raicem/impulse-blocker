@@ -53,18 +53,35 @@ form {
   padding: 0;
 }
 
-.pause-section__notice {
+.wait-section {
+  margin-top: 0.75em;
+  display: block;
   text-align: center;
-  font-size: 0.75rem;
-  margin: 0.4rem 0 0;
-  padding: 0;
-  color: rgb(160, 90, 0);
-  opacity: 0;
-  transition: opacity 0.3s ease;
 }
 
-.pause-section__notice--visible {
-  opacity: 1;
+.wait-section__label {
+  font-size: 0.9rem;
+  margin: 0 0 0.75rem;
+  color: #333;
+}
+
+.wait-section__bar {
+  width: 100%;
+  height: 0.5rem;
+  background-color: #e5e5e5;
+  overflow: hidden;
+  margin-bottom: 0.75rem;
+}
+
+.wait-section__fill {
+  display: block;
+  height: 100%;
+  background-color: rgb(255, 165, 0);
+  transition: width 0.1s linear;
+}
+
+.button--cancel-wait {
+  background-color: #6a6a6a;
 }
 
 .button {
@@ -111,35 +128,6 @@ form {
 .button--pause {
   background-color: rgb(255, 165, 0);
   margin: 0.1rem;
-  position: relative;
-  overflow: hidden;
-}
-
-.button--pause-holding {
-  background-color: rgb(230, 140, 0);
-}
-
-.button--pause__fill {
-  position: absolute;
-  top: 0;
-  left: 0;
-  bottom: 0;
-  background-color: rgba(0, 0, 0, 0.2);
-}
-
-.button--pause__label {
-  position: relative;
-}
-
-.button--pause-holding .button--pause__label {
-  visibility: hidden;
-}
-
-.button--pause__countdown {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
 }
 
 .button--pause-disabled {

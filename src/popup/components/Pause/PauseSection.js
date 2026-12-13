@@ -5,49 +5,52 @@ import PropTypes from 'prop-types';
 import ExtensionStatusTypes from '../../../enums/extensionStatus';
 import SettingTypes from '../../../enums/settings';
 import MessageTypes from '../../../enums/messages';
-import { getHoldDurationMs } from '../../../utils/holdDuration';
-import HoldPauseButton from './HoldPauseButton';
 import PauseButton from './PauseButton';
 import DisabledPauseButton from './DisabledPauseButton';
 import CancelPauseButton from './CancelPauseButton';
 
-const HOLD_NOTICE_DURATION_MS = 5000;
-
-// TODO: Add prop types
 export default class PauseSection extends React.Component {
   constructor(props) {
     super(props);
 
-    this.state = { secondsToExpire: 0, showHoldNotice: false };
+    this.state = { secondsToExpire: 0 };
 
     this.defaultDuration = 5 * 60;
     this.countdownTimer = null;
-    this.holdNoticeTimer = null;
 
     this.pauseExtension = this.pauseExtension.bind(this);
     this.unpauseExtension = this.unpauseExtension.bind(this);
     this.calculateTimeRemaining = this.calculateTimeRemaining.bind(this);
     this.startCountdownTimer = this.startCountdownTimer.bind(this);
-    this.handleHoldAborted = this.handleHoldAborted.bind(this);
+  }
+
+  componentDidMount() {
+    if (this.props.extensionStatus === ExtensionStatusTypes.PAUSED) {
+      this.calculateTimeRemaining();
+      this.startCountdownTimer();
+    }
   }
 
   componentWillUnmount() {
     clearInterval(this.countdownTimer);
-    clearTimeout(this.holdNoticeTimer);
   }
 
   componentDidUpdate(prevProps) {
     if (
-      this.props.extensionStatus === ExtensionStatusTypes.PAUSED &&
-      prevProps.extensionStatus !== this.props.extensionStatus
+      this.props.extensionStatus === ExtensionStatusTypes.PAUSED
+      && prevProps.extensionStatus !== this.props.extensionStatus
     ) {
       this.calculateTimeRemaining();
       this.startCountdownTimer();
     }
   }
 
-  pauseExtension(duration) {
-    browser.runtime
+  pauseExtension(duration, label) {
+    if (this.props.onPause) {
+      return this.props.onPause(duration, label);
+    }
+
+    return browser.runtime
       .sendMessage({
         type: MessageTypes.PAUSE_BLOCKER,
         duration,
@@ -92,14 +95,6 @@ export default class PauseSection extends React.Component {
     );
   }
 
-  handleHoldAborted() {
-    clearTimeout(this.holdNoticeTimer);
-    this.setState({ showHoldNotice: true });
-    this.holdNoticeTimer = setTimeout(() => {
-      this.setState({ showHoldNotice: false });
-    }, HOLD_NOTICE_DURATION_MS);
-  }
-
   remainingTime() {
     const time = dayjs()
       .set('hour', 0)
@@ -114,20 +109,8 @@ export default class PauseSection extends React.Component {
     return time.format('mm:ss');
   }
 
-  createDisabledPauseButton(label, duration) {
-    return (
-      <button
-        className="button button--pause-disabled"
-        onClick={() => this.pauseExtension(duration)}
-        disabled
-      >
-        {label}
-      </button>
-    );
-  }
-
   getSetting(key) {
-    return this.props.extensionSettings.find(item => item.key === key);
+    return this.props.extensionSettings.find((item) => item.key === key);
   }
 
   showPauseButtonsSettingIsOff() {
@@ -140,23 +123,10 @@ export default class PauseSection extends React.Component {
     return setting.value === SettingTypes.OFF;
   }
 
-  holdToConfirmSettingIsOn() {
-    const setting = this.getSetting(SettingTypes.HOLD_TO_CONFIRM_PAUSE);
-
-    if (setting === undefined) {
-      return false;
-    }
-
-    return setting.value === SettingTypes.ON;
-  }
-
   render() {
     if (this.showPauseButtonsSettingIsOff()) {
       return false;
     }
-
-    const holdDuration = getHoldDurationMs(this.props.pauseCount);
-    const holdToConfirm = this.holdToConfirmSettingIsOn();
 
     const pauseOptions = [
       { label: '5 Minutes', duration: 5 * 60 },
@@ -167,23 +137,14 @@ export default class PauseSection extends React.Component {
       { label: '3 Hours', duration: 3 * 60 * 60 },
     ];
 
-    const pauseButton = (option) => (holdToConfirm ? (
-      <HoldPauseButton
-        key={option.label}
-        label={option.label}
-        duration={option.duration}
-        holdDuration={holdDuration}
-        onConfirm={this.pauseExtension}
-        onHoldAborted={this.handleHoldAborted}
-      />
-    ) : (
+    const pauseButton = (option) => (
       <PauseButton
         key={option.label}
         label={option.label}
         duration={option.duration}
-        onClick={this.pauseExtension}
+        onClick={(duration) => this.pauseExtension(duration, option.label)}
       />
-    ));
+    );
 
     return (
       <div className="pause-section">
@@ -196,14 +157,6 @@ export default class PauseSection extends React.Component {
             <div className="duration-buttons__row">
               {pauseOptions.slice(3).map(pauseButton)}
             </div>
-            {holdToConfirm && (
-              <p
-                className={`pause-section__notice${this.state.showHoldNotice ? ' pause-section__notice--visible' : ''}`}
-                role="status"
-              >
-                {this.state.showHoldNotice && 'Press and hold a button to start the pause.'}
-              </p>
-            )}
           </div>
         )}
         {this.props.extensionStatus === ExtensionStatusTypes.OFF && (
@@ -234,7 +187,7 @@ export default class PauseSection extends React.Component {
 PauseSection.propTypes = {
   extensionStatus: PropTypes.string,
   pausedUntil: PropTypes.string,
-  pauseCount: PropTypes.number,
   extensionSettings: PropTypes.arrayOf(PropTypes.object),
+  onPause: PropTypes.func,
   onChange: PropTypes.func,
 };

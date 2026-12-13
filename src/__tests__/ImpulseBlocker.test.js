@@ -342,11 +342,6 @@ test('stopping blocker clears pending pause timeout', () => {
 
   storageHandler.setStatus = jest.fn().mockResolvedValue(true);
   storageHandler.setPausedUntil = jest.fn().mockResolvedValue(true);
-  storageHandler.getPauseCount = jest.fn().mockResolvedValue({
-    pauseCount: 0,
-    pauseCountDate: dayjs().format('YYYY-MM-DD'),
-  });
-  storageHandler.setPauseCount = jest.fn().mockResolvedValue(true);
 
   const blocker = new ImpulseBlocker(storageHandler);
   blocker.start = jest.fn();
@@ -391,9 +386,9 @@ test('it can return the current state containing status, settings and paused unt
   storageHandler.getSettings = jest.fn().mockResolvedValue({ extensionSettings: {} });
   storageHandler.getBlockedWebsites = jest.fn().mockResolvedValue({ sites: [] });
   storageHandler.getPausedUntil = jest.fn().mockResolvedValue({ pausedUntil: null });
-  storageHandler.getPauseCount = jest.fn().mockResolvedValue({
-    pauseCount: 2,
-    pauseCountDate: dayjs().format('YYYY-MM-DD'),
+  storageHandler.getBypassAttemptCount = jest.fn().mockResolvedValue({
+    bypassAttemptCount: 2,
+    bypassAttemptCountDate: dayjs().format('YYYY-MM-DD'),
   });
 
   const impulseBlocker = new ImpulseBlocker(storageHandler);
@@ -402,7 +397,7 @@ test('it can return the current state containing status, settings and paused unt
     expect(result.extensionStatus).toBe(extensionStatus.ON);
     expect(result.extensionSettings).toStrictEqual({});
     expect(result.pausedUntil).toBe(null);
-    expect(result.pauseCount).toBe(2);
+    expect(result.bypassAttemptCount).toBe(2);
   });
 });
 
@@ -607,89 +602,68 @@ test('it can call storage handler update settings', () => {
   });
 });
 
-test('pausing increments the daily pause count', () => {
-  jest.useFakeTimers();
-
-  storageHandler.setStatus = jest.fn().mockResolvedValue(true);
-  storageHandler.setPausedUntil = jest.fn().mockResolvedValue(true);
-  storageHandler.getPauseCount = jest.fn().mockResolvedValue({
-    pauseCount: 1,
-    pauseCountDate: dayjs().format('YYYY-MM-DD'),
+test('incrementTodaysBypassAttemptCount increments the daily bypass attempt count', () => {
+  storageHandler.getBypassAttemptCount = jest.fn().mockResolvedValue({
+    bypassAttemptCount: 1,
+    bypassAttemptCountDate: dayjs().format('YYYY-MM-DD'),
   });
-  storageHandler.setPauseCount = jest.fn().mockResolvedValue(true);
+  storageHandler.setBypassAttemptCount = jest.fn().mockResolvedValue(true);
 
   const blocker = new ImpulseBlocker(storageHandler);
 
-  return blocker.pause(60).then(() => {
-    expect(storageHandler.setPauseCount).toHaveBeenCalledWith(2, dayjs().format('YYYY-MM-DD'));
-    blocker.stop();
-    jest.useRealTimers();
+  return blocker.incrementTodaysBypassAttemptCount().then((nextCount) => {
+    expect(nextCount).toBe(2);
+    expect(storageHandler.setBypassAttemptCount).toHaveBeenCalledWith(2, dayjs().format('YYYY-MM-DD'));
   });
 });
 
-test('pausing during boot recovery does not increment the daily pause count', () => {
-  jest.useFakeTimers();
-
-  storageHandler.setPausedUntil = jest.fn().mockResolvedValue(true);
-  storageHandler.getPauseCount = jest.fn();
-  storageHandler.setPauseCount = jest.fn();
-
-  const blocker = new ImpulseBlocker(storageHandler);
-
-  return blocker.pause(60, false).then(() => {
-    expect(storageHandler.getPauseCount).not.toHaveBeenCalled();
-    expect(storageHandler.setPauseCount).not.toHaveBeenCalled();
-    blocker.stop();
-    jest.useRealTimers();
-  });
-});
-
-test('getTodaysPauseCount returns the stored count for today', () => {
-  storageHandler.getPauseCount = jest.fn().mockResolvedValue({
-    pauseCount: 5,
-    pauseCountDate: dayjs().format('YYYY-MM-DD'),
+test('getTodaysBypassAttemptCount returns the stored count for today', () => {
+  storageHandler.getBypassAttemptCount = jest.fn().mockResolvedValue({
+    bypassAttemptCount: 5,
+    bypassAttemptCountDate: dayjs().format('YYYY-MM-DD'),
   });
 
   const blocker = new ImpulseBlocker(storageHandler);
 
-  return blocker.getTodaysPauseCount().then((count) => {
+  return blocker.getTodaysBypassAttemptCount().then((count) => {
     expect(count).toBe(5);
   });
 });
 
-test('getTodaysPauseCount returns 0 when the stored date is not today', () => {
-  storageHandler.getPauseCount = jest.fn().mockResolvedValue({
-    pauseCount: 5,
-    pauseCountDate: '2020-01-01',
+test('getTodaysBypassAttemptCount returns 0 when the stored date is not today', () => {
+  storageHandler.getBypassAttemptCount = jest.fn().mockResolvedValue({
+    bypassAttemptCount: 5,
+    bypassAttemptCountDate: '2020-01-01',
   });
 
   const blocker = new ImpulseBlocker(storageHandler);
 
-  return blocker.getTodaysPauseCount().then((count) => {
+  return blocker.getTodaysBypassAttemptCount().then((count) => {
     expect(count).toBe(0);
   });
 });
 
-test('getTodaysPauseCount returns 0 when no count is stored', () => {
-  storageHandler.getPauseCount = jest.fn().mockResolvedValue({});
+test('getTodaysBypassAttemptCount returns 0 when no count is stored', () => {
+  storageHandler.getBypassAttemptCount = jest.fn().mockResolvedValue({});
 
   const blocker = new ImpulseBlocker(storageHandler);
 
-  return blocker.getTodaysPauseCount().then((count) => {
+  return blocker.getTodaysBypassAttemptCount().then((count) => {
     expect(count).toBe(0);
   });
 });
 
-test('incrementTodaysPauseCount resets the count when the stored date is not today', () => {
-  storageHandler.getPauseCount = jest.fn().mockResolvedValue({
-    pauseCount: 5,
-    pauseCountDate: '2020-01-01',
+test('incrementTodaysBypassAttemptCount resets the count when the stored date is not today', () => {
+  storageHandler.getBypassAttemptCount = jest.fn().mockResolvedValue({
+    bypassAttemptCount: 5,
+    bypassAttemptCountDate: '2020-01-01',
   });
-  storageHandler.setPauseCount = jest.fn().mockResolvedValue(true);
+  storageHandler.setBypassAttemptCount = jest.fn().mockResolvedValue(true);
 
   const blocker = new ImpulseBlocker(storageHandler);
 
-  return blocker.incrementTodaysPauseCount().then(() => {
-    expect(storageHandler.setPauseCount).toHaveBeenCalledWith(1, dayjs().format('YYYY-MM-DD'));
+  return blocker.incrementTodaysBypassAttemptCount().then((nextCount) => {
+    expect(nextCount).toBe(1);
+    expect(storageHandler.setBypassAttemptCount).toHaveBeenCalledWith(1, dayjs().format('YYYY-MM-DD'));
   });
 });

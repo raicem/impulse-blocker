@@ -423,6 +423,56 @@ hr {
   color: var(--muted);
 }
 
+/* Wait modal --------------------------------------------------------------------- */
+
+.wait-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  background-color: rgba(35, 39, 46, 0.45);
+}
+
+.wait-modal {
+  width: 100%;
+  max-width: 38rem;
+  padding: 2.4rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background-color: var(--surface);
+  box-shadow: 0 1.2rem 3rem rgba(35, 39, 46, 0.18);
+}
+
+.wait-section {
+  text-align: center;
+}
+
+.wait-section__label {
+  margin: 0 0 1.4rem;
+  font-size: 1.6rem;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.wait-section__bar {
+  width: 100%;
+  height: 0.6rem;
+  margin-bottom: 1.8rem;
+  border-radius: 999px;
+  background-color: var(--line);
+  overflow: hidden;
+}
+
+.wait-section__fill {
+  display: block;
+  height: 100%;
+  background-color: var(--status-paused);
+  transition: width 0.1s linear;
+}
+
 /* Responsive ----------------------------------------------------------------------- */
 
 @media (max-width: 680px) {

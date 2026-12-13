@@ -7,12 +7,12 @@ beforeEach(() => {
   global.browser = { runtime: { sendMessage: jest.fn() } };
 });
 
-async function renderDomainButton(domain, matchingDomains) {
+async function renderDomainButton(domain, matchingDomains, props = {}) {
   global.browser.runtime.sendMessage.mockImplementation(async (message) => (
     message.type === MessageTypes.GET_CURRENT_DOMAIN ? domain : matchingDomains
   ));
   let renderer;
-  await act(async () => { renderer = TestRenderer.create(<DomainButton />); });
+  await act(async () => { renderer = TestRenderer.create(<DomainButton {...props} />); });
   return renderer;
 }
 
@@ -37,4 +37,18 @@ test.each([
   const renderer = await renderDomainButton('music.youtube.com', matchingDomains);
   expect(renderer.root.findByType('button').children.join('')).toBe(label);
   renderer.unmount();
+});
+
+test('onAllowDomain intercepts allowing a blocked domain while blocking remains immediate', async () => {
+  const onAllowDomain = jest.fn();
+  const blocked = await renderDomainButton('example.com', ['example.com'], { onAllowDomain });
+  blocked.root.findByType('button').props.onClick();
+  expect(onAllowDomain).toHaveBeenCalledTimes(1);
+  expect(onAllowDomain.mock.calls[0][0]).toBe('example.com');
+  blocked.unmount();
+
+  const unblocked = await renderDomainButton('example.com', [], { onAllowDomain });
+  unblocked.root.findByType('button').props.onClick();
+  expect(onAllowDomain).toHaveBeenCalledTimes(1);
+  unblocked.unmount();
 });

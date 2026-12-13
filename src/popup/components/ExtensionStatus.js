@@ -1,89 +1,12 @@
 import React from 'react';
-import dayjs from 'dayjs';
+import PropTypes from 'prop-types';
 import ExtensionStatusTypes from '../../enums/extensionStatus';
-import MessageTypes from '../../enums/messages';
 import PauseSection from './Pause/PauseSection';
 import SettingTypes from '../../enums/settings';
 
 export default class ExtensionStatus extends React.Component {
-  constructor(props) {
-    super(props);
-
-    this.state = {
-      extensionStatus: null,
-      pausedUntil: null,
-      pauseCount: 0,
-      extensionSettings: [],
-    };
-    this.dailyStatusTimer = null;
-
-    this.handleStatusChange = this.handleStatusChange.bind(this);
-    this.updateExtensionStatus = this.updateExtensionStatus.bind(this);
-    this.scheduleDailyStatusRefresh = this.scheduleDailyStatusRefresh.bind(this);
-    this.getSetting = this.getSetting.bind(this);
-    this.showOnOfButtonSettingIsOn = this.showOnOfButtonSettingIsOn.bind(this);
-  }
-
-  componentDidMount() {
-    browser.runtime
-      .sendMessage({
-        type: MessageTypes.GET_EXTENSION_STATUS,
-      })
-      .then((statusResponse) => {
-        this.setState({
-          extensionStatus: statusResponse.extensionStatus,
-          pausedUntil: statusResponse.pausedUntil,
-          pauseCount: statusResponse.pauseCount,
-          extensionSettings: statusResponse.extensionSettings,
-        });
-      });
-
-    this.scheduleDailyStatusRefresh();
-  }
-
-  componentWillUnmount() {
-    clearTimeout(this.dailyStatusTimer);
-  }
-
-  handleStatusChange(extensionStatus) {
-    browser.runtime
-      .sendMessage({
-        type: MessageTypes.UPDATE_EXTENSION_STATUS,
-        parameter: extensionStatus,
-      })
-      .then(() => {
-        this.setState({ extensionStatus });
-      });
-  }
-
-  updateExtensionStatus() {
-    browser.runtime
-      .sendMessage({
-        type: MessageTypes.GET_EXTENSION_STATUS,
-      })
-      .then((statusResponse) => {
-        this.setState({
-          extensionStatus: statusResponse.extensionStatus,
-          pausedUntil: statusResponse.pausedUntil,
-          pauseCount: statusResponse.pauseCount,
-        });
-      });
-  }
-
-  scheduleDailyStatusRefresh() {
-    clearTimeout(this.dailyStatusTimer);
-
-    const now = dayjs();
-    const nextDay = now.add(1, 'day').startOf('day');
-
-    this.dailyStatusTimer = setTimeout(() => {
-      this.updateExtensionStatus();
-      this.scheduleDailyStatusRefresh();
-    }, nextDay.diff(now));
-  }
-
   getSetting(key) {
-    return this.state.extensionSettings.find((item) => item.key === key);
+    return this.props.extensionSettings.find((item) => item.key === key);
   }
 
   showOnOfButtonSettingIsOn() {
@@ -107,8 +30,8 @@ export default class ExtensionStatus extends React.Component {
                 name="status"
                 id="on"
                 value="on"
-                checked={this.state.extensionStatus === ExtensionStatusTypes.ON}
-                onChange={() => this.handleStatusChange(ExtensionStatusTypes.ON)}
+                checked={this.props.extensionStatus === ExtensionStatusTypes.ON}
+                onChange={() => this.props.onStatusChange(ExtensionStatusTypes.ON)}
               />
               <label htmlFor="on">On</label>
             </div>
@@ -119,22 +42,40 @@ export default class ExtensionStatus extends React.Component {
                 id="off"
                 value="off"
                 checked={
-                  this.state.extensionStatus === ExtensionStatusTypes.OFF
+                  this.props.extensionStatus === ExtensionStatusTypes.OFF
                 }
-                onChange={() => this.handleStatusChange(ExtensionStatusTypes.OFF)}
+                onChange={() => this.props.onStatusChange(ExtensionStatusTypes.OFF)}
               />
               <label htmlFor="off">Off</label>
             </div>
           </form>
         )}
         <PauseSection
-          pausedUntil={this.state.pausedUntil}
-          pauseCount={this.state.pauseCount}
-          extensionStatus={this.state.extensionStatus}
-          extensionSettings={this.state.extensionSettings}
-          onChange={this.updateExtensionStatus}
+          pausedUntil={this.props.pausedUntil}
+          extensionStatus={this.props.extensionStatus}
+          extensionSettings={this.props.extensionSettings}
+          onPause={this.props.onPause}
+          onChange={this.props.onRefresh}
         />
       </div>
     );
   }
 }
+
+ExtensionStatus.defaultProps = {
+  extensionStatus: null,
+  pausedUntil: null,
+  extensionSettings: [],
+  onStatusChange: () => {},
+  onPause: null,
+  onRefresh: () => {},
+};
+
+ExtensionStatus.propTypes = {
+  extensionStatus: PropTypes.string,
+  pausedUntil: PropTypes.string,
+  extensionSettings: PropTypes.arrayOf(PropTypes.object),
+  onStatusChange: PropTypes.func,
+  onPause: PropTypes.func,
+  onRefresh: PropTypes.func,
+};

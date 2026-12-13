@@ -1,4 +1,5 @@
 import React from 'react';
+import PropTypes from 'prop-types';
 import MessageTypes from '../../enums/messages';
 import { openOptionsPage } from '../../utils/functions';
 
@@ -17,13 +18,18 @@ export default class DomainButton extends React.Component {
   }
 
   async componentDidMount() {
+    this.mounted = true;
     const activeTabUrl = await browser.runtime.sendMessage({
       type: MessageTypes.GET_CURRENT_DOMAIN,
     });
 
-    if (activeTabUrl !== false) {
+    if (activeTabUrl !== false && this.mounted) {
       await this.refreshDomainState(activeTabUrl);
     }
+  }
+
+  componentWillUnmount() {
+    this.mounted = false;
   }
 
   async refreshDomainState(domain) {
@@ -31,6 +37,9 @@ export default class DomainButton extends React.Component {
       type: MessageTypes.GET_MATCHING_BLOCKED_DOMAINS,
       domain,
     });
+    if (!this.mounted) {
+      return;
+    }
     this.setState({
       domain,
       isValidUrl: true,
@@ -41,10 +50,16 @@ export default class DomainButton extends React.Component {
 
   handleDomainClicked() {
     if (this.state.isBlocked === true) {
-      this.updateDomainInBlockedList({
+      const allowDomain = () => this.updateDomainInBlockedList({
         type: MessageTypes.START_ALLOWING_DOMAIN,
         domain: this.state.domain,
       });
+
+      if (this.props.onAllowDomain) {
+        this.props.onAllowDomain(this.state.domain, allowDomain);
+      } else {
+        allowDomain();
+      }
     }
 
     if (this.state.isBlocked === false) {
@@ -94,3 +109,11 @@ export default class DomainButton extends React.Component {
     );
   }
 }
+
+DomainButton.defaultProps = {
+  onAllowDomain: null,
+};
+
+DomainButton.propTypes = {
+  onAllowDomain: PropTypes.func,
+};

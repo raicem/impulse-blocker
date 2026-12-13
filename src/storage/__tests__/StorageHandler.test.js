@@ -27,28 +27,31 @@ test('it can update extension settings', () => {
   });
 });
 
-test('it can read the daily pause count', () => {
+test('it can read the daily bypass attempt count', () => {
   global.browser.storage.local.get = jest.fn().mockResolvedValue({
-    pauseCount: 2,
-    pauseCountDate: '2026-08-16',
+    bypassAttemptCount: 2,
+    bypassAttemptCountDate: '2026-08-16',
   });
 
-  return storageHandler.getPauseCount().then((result) => {
+  return storageHandler.getBypassAttemptCount().then((result) => {
     expect(result).toStrictEqual({
-      pauseCount: 2,
-      pauseCountDate: '2026-08-16',
+      bypassAttemptCount: 2,
+      bypassAttemptCountDate: '2026-08-16',
     });
-    expect(global.browser.storage.local.get).toHaveBeenCalledWith(['pauseCount', 'pauseCountDate']);
+    expect(global.browser.storage.local.get).toHaveBeenCalledWith([
+      'bypassAttemptCount',
+      'bypassAttemptCountDate',
+    ]);
   });
 });
 
-test('it can store the daily pause count', () => {
+test('it can store the daily bypass attempt count', () => {
   global.browser.storage.local.set = jest.fn().mockResolvedValue(true);
 
-  return storageHandler.setPauseCount(2, '2026-08-16').then(() => {
+  return storageHandler.setBypassAttemptCount(2, '2026-08-16').then(() => {
     expect(global.browser.storage.local.set).toHaveBeenCalledWith({
-      pauseCount: 2,
-      pauseCountDate: '2026-08-16',
+      bypassAttemptCount: 2,
+      bypassAttemptCountDate: '2026-08-16',
     });
   });
 });
