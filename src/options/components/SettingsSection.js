@@ -1,12 +1,15 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import SettingTypes from '../../enums/settings';
+import { getPauseDurationsFromSettings } from '../../utils/pauseDurations';
+import PauseDurationsEditor from './PauseDurationsEditor';
 
 export default class SettingsSection extends React.Component {
   constructor(props) {
     super(props);
 
     this.handleSettingsChange = this.handleSettingsChange.bind(this);
+    this.handlePauseDurationsChange = this.handlePauseDurationsChange.bind(this);
     this.isSettingChecked = this.isSettingChecked.bind(this);
     this.getSettingValue = this.getSettingValue.bind(this);
   }
@@ -21,6 +24,10 @@ export default class SettingsSection extends React.Component {
     }
 
     this.props.onSettingChange(key, value);
+  }
+
+  handlePauseDurationsChange(durations) {
+    this.props.onSettingChange(SettingTypes.PAUSE_DURATIONS, durations);
   }
 
   getSettingValue(settingKey) {
@@ -40,11 +47,18 @@ export default class SettingsSection extends React.Component {
   }
 
   render() {
+    const showPauseButtons = this.isSettingChecked(
+      SettingTypes.SHOW_PAUSE_BUTTONS_IN_POPUP,
+    );
+    const pauseDurations = getPauseDurationsFromSettings(
+      this.props.extensionSettings,
+    );
+
     return (
       <div className="settings">
         <h3 className="settings__header">Settings</h3>
         <hr />
-        <form>
+        <div className="settings__list">
           <div className="form-group">
             <input
               id="onOffButton"
@@ -72,9 +86,7 @@ export default class SettingsSection extends React.Component {
               id="pauseButtons"
               name="pauseButtons"
               type="checkbox"
-              checked={this.isSettingChecked(
-                SettingTypes.SHOW_PAUSE_BUTTONS_IN_POPUP,
-              )}
+              checked={showPauseButtons}
               onChange={(e) => {
                 this.handleSettingsChange(
                   e,
@@ -88,6 +100,12 @@ export default class SettingsSection extends React.Component {
                 Adds buttons to pause the blocker for a set time from the
                 popup.
               </p>
+              {showPauseButtons && (
+                <PauseDurationsEditor
+                  durations={pauseDurations}
+                  onChange={this.handlePauseDurationsChange}
+                />
+              )}
             </div>
           </div>
           <div className="form-group">
@@ -113,7 +131,7 @@ export default class SettingsSection extends React.Component {
               </p>
             </div>
           </div>
-        </form>
+        </div>
       </div>
     );
   }

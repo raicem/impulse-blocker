@@ -35,18 +35,18 @@ function closeServer(server) {
   });
 }
 
-async function getOptionsUrl(driver, addonId) {
+async function getExtensionUrl(driver, addonId, pagePath) {
   await driver.setContext(firefox.Context.CHROME);
 
   try {
-    return await driver.executeScript((id) => {
+    return await driver.executeScript((id, page) => {
       const policy = WebExtensionPolicy.getByID(id);
       if (!policy) {
         return { error: `No active WebExtension policy found for ${id}` };
       }
 
-      return policy.getURL('options.html');
-    }, addonId).then((result) => {
+      return policy.getURL(page);
+    }, addonId, pagePath).then((result) => {
       if (result && result.error) {
         throw new Error(result.error);
       }
@@ -120,6 +120,55 @@ async function assertOptionsPage(driver, optionsUrl) {
 
   await openOptions(driver, optionsUrl);
   assert.equal(await driver.findElement(By.id('delayBeforeStopping')).isSelected(), false);
+}
+
+async function assertCustomPauseDurations(driver, optionsUrl, popupUrl) {
+  await openOptions(driver, optionsUrl);
+  await driver.wait(until.elementLocated(By.id('pauseDurationAmount')), timeout);
+
+  // Add a custom 7-minute duration
+  const amountInput = await driver.findElement(By.id('pauseDurationAmount'));
+  await amountInput.clear();
+  await amountInput.sendKeys('7');
+  await clickButton(driver, 'Add');
+  await waitForText(driver, By.css('.pause-durations__list'), '7 Minutes');
+
+  // Remove the 6 default durations so only 7 Minutes remains
+  const defaultLabels = ['5 Minutes', '10 Minutes', '15 Minutes', '30 Minutes', '1 Hour', '3 Hours'];
+  for (const label of defaultLabels) {
+    const removeButton = await driver.wait(
+      until.elementLocated(By.css(`button[aria-label="Remove ${label}"]`)),
+      timeout,
+    );
+    await removeButton.click();
+  }
+
+  // Last remaining duration cannot be removed
+  const lastRemoveButton = await driver.wait(
+    until.elementLocated(By.css('button[aria-label="Remove 7 Minutes"]')),
+    timeout,
+  );
+  assert.equal(await lastRemoveButton.isEnabled(), false);
+
+  // Verify persistence across reload
+  await openOptions(driver, optionsUrl);
+  const chips = await driver.findElements(By.css('.pause-durations__chip-label'));
+  assert.equal(chips.length, 1);
+  assert.equal(await chips[0].getText(), '7 Minutes');
+
+  // Verify popup displays the single custom pause button
+  await driver.get(popupUrl);
+  await driver.wait(until.elementLocated(By.css('.pause-section')), timeout);
+  const pauseButtons = await driver.findElements(By.css('.button--pause'));
+  assert.equal(pauseButtons.length, 1);
+  assert.equal(await pauseButtons[0].getText(), '7 Minutes');
+
+  // Reset defaults from options page
+  await openOptions(driver, optionsUrl);
+  await clickButton(driver, 'Reset defaults');
+  await driver.wait(async () => (
+    (await driver.findElements(By.css('.pause-durations__chip'))).length === 6
+  ), timeout);
 }
 
 async function assertBlocked(driver, targetUrl) {
@@ -280,10 +329,14 @@ async function main() {
       .build();
 
     const addonId = await driver.installAddon(extensionPath, true);
-    const optionsUrl = await getOptionsUrl(driver, addonId);
+    const optionsUrl = await getExtensionUrl(driver, addonId, 'options.html');
+    const popupUrl = await getExtensionUrl(driver, addonId, 'popup.html');
 
     console.log('Checking the options page and persisted settings...');
     await assertOptionsPage(driver, optionsUrl);
+
+    console.log('Checking custom pause durations in options and popup...');
+    await assertCustomPauseDurations(driver, optionsUrl, popupUrl);
 
     console.log('Adding localhost from the options page...');
     await openOptions(driver, optionsUrl);

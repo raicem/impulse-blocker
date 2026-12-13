@@ -1,6 +1,7 @@
 const settings = {
   SHOW_ON_OFF_BUTTONS_IN_POPUP: 'showOnOffButtonsInPopup',
   SHOW_PAUSE_BUTTONS_IN_POPUP: 'showPauseButtonsInPopup',
+  PAUSE_DURATIONS: 'pauseDurations',
   DELAY_BEFORE_STOPPING: 'delayBeforeStopping',
   ON: 'on',
   OFF: 'off',

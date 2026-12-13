@@ -249,3 +249,32 @@ test('disabling the wait setting itself requires waiting while active', async ()
 
   renderer.unmount();
 });
+
+test('customizing pause durations persists the updated list and hides editor when pause buttons are disabled', async () => {
+  const renderer = await renderOptions();
+
+  const input = renderer.root.findByProps({ id: 'pauseDurationAmount' });
+  const durationForm = renderer.root.findByProps({ className: 'pause-durations__form' });
+
+  await act(async () => {
+    input.props.onChange({ target: { value: '20' } });
+  });
+  await act(async () => {
+    durationForm.props.onSubmit({ preventDefault: jest.fn() });
+  });
+
+  expect(global.browser.runtime.sendMessage).toHaveBeenCalledWith({
+    type: MessageTypes.UPDATE_EXTENSION_SETTING,
+    key: SettingTypes.PAUSE_DURATIONS,
+    value: [5, 10, 15, 20, 30, 60, 180],
+  });
+
+  const pauseCheckbox = renderer.root.findByProps({ id: 'pauseButtons' });
+  await act(async () => {
+    pauseCheckbox.props.onChange({ preventDefault: jest.fn() });
+  });
+
+  expect(renderer.root.findAllByProps({ className: 'pause-durations' }).length).toBe(0);
+
+  renderer.unmount();
+});

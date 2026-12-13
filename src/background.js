@@ -2,6 +2,7 @@ import ImpulseBlocker from './ImpulseBlocker';
 import MessageTypes from './enums/messages';
 import ExtensionStatus from './enums/extensionStatus';
 import SettingTypes from './enums/settings';
+import { DEFAULT_PAUSE_DURATIONS } from './utils/pauseDurations';
 import getCurrentWebsiteDomain from './utils/tabs';
 import storageHandler from './storage/StorageHandler';
 
@@ -50,6 +51,10 @@ browser.runtime.onInstalled.addListener(() => {
       {
         key: SettingTypes.SHOW_PAUSE_BUTTONS_IN_POPUP,
         value: SettingTypes.ON,
+      },
+      {
+        key: SettingTypes.PAUSE_DURATIONS,
+        value: [...DEFAULT_PAUSE_DURATIONS],
       },
     ];
 

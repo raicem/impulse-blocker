@@ -409,6 +409,11 @@ hr {
   accent-color: var(--accent);
 }
 
+.form-group__text {
+  flex: 1;
+  min-width: 0;
+}
+
 .form-group label {
   display: block;
   font-size: 1.5rem;
@@ -421,6 +426,191 @@ hr {
   margin: 0.2rem 0 0;
   font-size: 1.3rem;
   color: var(--muted);
+}
+
+/* Pause durations editor --------------------------------------------------------- */
+
+.pause-durations {
+  margin-top: 1.4rem;
+  padding: 1.4rem 1.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background-color: var(--surface);
+}
+
+.pause-durations__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.2rem;
+  margin-bottom: 1.2rem;
+}
+
+.pause-durations__heading {
+  min-width: 0;
+}
+
+.pause-durations__title {
+  display: block;
+  font-size: 1.35rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.pause-durations__subtitle {
+  margin: 0.2rem 0 0;
+  font-size: 1.25rem;
+  color: var(--muted);
+}
+
+.pause-durations__reset {
+  flex-shrink: 0;
+  padding: 0.2rem 0.4rem;
+  border: none;
+  border-radius: 0.3rem;
+  background: transparent;
+  font-family: var(--font-sans);
+  font-size: 1.25rem;
+  font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.pause-durations__reset:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.pause-durations__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pause-durations__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.55rem 0.45rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background-color: var(--paper);
+  font-size: 1.35rem;
+  font-weight: 500;
+  color: var(--ink);
+  line-height: 1.2;
+}
+
+.pause-durations__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  padding: 0;
+  border: none;
+  border-radius: 0.35rem;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 1.6rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.pause-durations__remove:hover:not(:disabled) {
+  background-color: rgba(199, 68, 60, 0.12);
+  color: var(--accent);
+}
+
+.pause-durations__remove:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.pause-durations__form {
+  display: flex;
+  align-items: stretch;
+  gap: 0.8rem;
+  margin-top: 1.4rem;
+  padding-top: 1.4rem;
+  border-top: 1px solid var(--line);
+}
+
+.pause-durations__input {
+  flex: 1 1 12rem;
+  max-width: 18rem;
+  padding: 0.75rem 1.1rem;
+  font-size: 1.35rem;
+}
+
+.pause-durations__input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.unit-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  background-color: var(--paper);
+}
+
+.unit-toggle__option {
+  padding: 0.55rem 1.1rem;
+  border: none;
+  border-radius: 0.3rem;
+  background: transparent;
+  font-family: var(--font-sans);
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.unit-toggle__option:hover:not(:disabled):not(.unit-toggle__option--active) {
+  color: var(--ink);
+}
+
+.unit-toggle__option--active {
+  background-color: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(35, 39, 46, 0.08);
+}
+
+.unit-toggle__option:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pause-durations__add-button {
+  padding: 0.75rem 1.6rem;
+}
+
+.pause-durations__add-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pause-durations__hint {
+  margin: 0.9rem 0 0;
+  font-size: 1.25rem;
+  color: var(--muted);
+}
+
+.pause-durations__error {
+  margin: 0.9rem 0 0;
+  font-size: 1.3rem;
+  font-weight: 500;
+  color: var(--accent-dark);
 }
 
 /* Wait modal --------------------------------------------------------------------- */
@@ -497,6 +687,24 @@ hr {
   .extension-status__button .button {
     width: 100%;
   }
+
+  .pause-durations__form {
+    flex-wrap: wrap;
+  }
+
+  .pause-durations__input {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .unit-toggle {
+    flex: 1 1 auto;
+  }
+
+  .unit-toggle__option {
+    flex: 1;
+    text-align: center;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -504,7 +712,10 @@ hr {
   .header__link,
   .blocklist__item,
   .form__input,
-  .skip-link {
+  .skip-link,
+  .pause-durations__reset,
+  .pause-durations__remove,
+  .unit-toggle__option {
     transition: none;
   }
 }

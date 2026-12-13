@@ -5,9 +5,26 @@ import PropTypes from 'prop-types';
 import ExtensionStatusTypes from '../../../enums/extensionStatus';
 import SettingTypes from '../../../enums/settings';
 import MessageTypes from '../../../enums/messages';
+import { getPauseOptionsFromSettings } from '../../../utils/pauseDurations';
 import PauseButton from './PauseButton';
 import DisabledPauseButton from './DisabledPauseButton';
 import CancelPauseButton from './CancelPauseButton';
+
+function getGridColumnCount(optionCount) {
+  if (optionCount <= 1) {
+    return 1;
+  }
+
+  if (optionCount === 2 || optionCount === 4) {
+    return 2;
+  }
+
+  return 3;
+}
+
+function padTwoDigits(value) {
+  return String(value).padStart(2, '0');
+}
 
 export default class PauseSection extends React.Component {
   constructor(props) {
@@ -96,17 +113,16 @@ export default class PauseSection extends React.Component {
   }
 
   remainingTime() {
-    const time = dayjs()
-      .set('hour', 0)
-      .set('minute', 0)
-      .set('second', 0)
-      .add(this.state.secondsToExpire, 'second');
+    const totalSeconds = Math.max(0, this.state.secondsToExpire);
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
 
-    if (this.state.secondsToExpire > 60 * 60) {
-      return time.format('hh:mm:ss');
+    if (hours > 0) {
+      return `${padTwoDigits(hours)}:${padTwoDigits(minutes)}:${padTwoDigits(seconds)}`;
     }
 
-    return time.format('mm:ss');
+    return `${padTwoDigits(minutes)}:${padTwoDigits(seconds)}`;
   }
 
   getSetting(key) {
@@ -128,21 +144,23 @@ export default class PauseSection extends React.Component {
       return false;
     }
 
-    const pauseOptions = [
-      { label: '5 Minutes', duration: 5 * 60 },
-      { label: '10 Minutes', duration: 10 * 60 },
-      { label: '15 Minutes', duration: 15 * 60 },
-      { label: '30 Minutes', duration: 30 * 60 },
-      { label: '1 Hour', duration: 60 * 60 },
-      { label: '3 Hours', duration: 3 * 60 * 60 },
-    ];
+    const pauseOptions = getPauseOptionsFromSettings(this.props.extensionSettings);
+    const columnCount = getGridColumnCount(pauseOptions.length);
+    const gridClassName = `duration-buttons__grid duration-buttons__grid--cols-${columnCount}`;
 
     const pauseButton = (option) => (
       <PauseButton
-        key={option.label}
+        key={option.minutes}
         label={option.label}
         duration={option.duration}
         onClick={(duration) => this.pauseExtension(duration, option.label)}
+      />
+    );
+
+    const disabledPauseButton = (option) => (
+      <DisabledPauseButton
+        key={option.minutes}
+        label={option.label}
       />
     );
 
@@ -151,25 +169,15 @@ export default class PauseSection extends React.Component {
         {this.props.extensionStatus === ExtensionStatusTypes.ON && (
           <div className="duration-buttons">
             <p className="pause-section__title">Pause for...</p>
-            <div className="duration-buttons__row">
-              {pauseOptions.slice(0, 3).map(pauseButton)}
-            </div>
-            <div className="duration-buttons__row">
-              {pauseOptions.slice(3).map(pauseButton)}
+            <div className={gridClassName}>
+              {pauseOptions.map(pauseButton)}
             </div>
           </div>
         )}
         {this.props.extensionStatus === ExtensionStatusTypes.OFF && (
           <div className="duration-buttons">
-            <div className="duration-buttons__row">
-              <DisabledPauseButton label="5 Minutes" />
-              <DisabledPauseButton label="10 Minutes" />
-              <DisabledPauseButton label="15 Minutes" />
-            </div>
-            <div className="duration-buttons__row">
-              <DisabledPauseButton label="30 Minutes" />
-              <DisabledPauseButton label="1 Hour" />
-              <DisabledPauseButton label="3 Hours" />
+            <div className={gridClassName}>
+              {pauseOptions.map(disabledPauseButton)}
             </div>
           </div>
         )}
