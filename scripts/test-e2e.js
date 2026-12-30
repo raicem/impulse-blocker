@@ -75,12 +75,20 @@ async function getExtensionUrl(driver, addonId, pagePath) {
 }
 
 async function waitForText(driver, locator, text) {
-  const element = await driver.wait(until.elementLocated(locator), timeout);
-  await driver.wait(
-    async () => (await element.getText()).toLowerCase().includes(text.toLowerCase()),
-    timeout,
-  );
-  return element;
+  let matchedElement = null;
+  await driver.wait(async () => {
+    try {
+      const element = await driver.findElement(locator);
+      if ((await element.getText()).toLowerCase().includes(text.toLowerCase())) {
+        matchedElement = element;
+        return true;
+      }
+      return false;
+    } catch (error) {
+      return false;
+    }
+  }, timeout, `Timed out waiting for ${locator} to contain "${text}"`);
+  return matchedElement;
 }
 
 async function openOptions(driver, optionsUrl) {
@@ -134,7 +142,7 @@ async function waitForToolbarPopupText(driver, optionsTab, selector, expectedTex
     const [popupWin] = browser.extension.getViews({ type: 'popup' });
     const el = popupWin && popupWin.document ? popupWin.document.querySelector(sel) : null;
     return Boolean(el && el.textContent.toLowerCase().includes(text.toLowerCase()));
-  }, selector, expectedText), timeout);
+  }, selector, expectedText), timeout, `Timed out waiting for toolbar popup ${selector} to contain "${expectedText}"`);
 }
 
 async function clickToolbarPopupElement(driver, optionsTab, selector) {
@@ -149,6 +157,23 @@ async function clickToolbarPopupElement(driver, optionsTab, selector) {
     return true;
   }, selector);
   assert.equal(clicked, true, `Expected toolbar popup element ${selector} to exist`);
+}
+
+async function getToolbarPopupText(driver, optionsTab, selector) {
+  await driver.switchTo().window(optionsTab);
+  return driver.executeScript((sel) => {
+    const [popupWin] = browser.extension.getViews({ type: 'popup' });
+    const el = popupWin && popupWin.document ? popupWin.document.querySelector(sel) : null;
+    return el ? el.textContent : null;
+  }, selector);
+}
+
+async function hasToolbarPopupElement(driver, optionsTab, selector) {
+  await driver.switchTo().window(optionsTab);
+  return driver.executeScript((sel) => {
+    const [popupWin] = browser.extension.getViews({ type: 'popup' });
+    return Boolean(popupWin && popupWin.document && popupWin.document.querySelector(sel));
+  }, selector);
 }
 
 async function closeToolbarPopup(driver) {
@@ -277,8 +302,21 @@ async function assertCustomPauseDurations(driver, optionsUrl, popupUrl) {
   await clickButton(driver, 'Add');
   await waitForText(driver, By.css('.pause-durations__error'), '2 Hours is already in the list.');
 
-  // Remove all durations except 7 Minutes
-  const labelsToRemove = ['5 Minutes', '10 Minutes', '15 Minutes', '30 Minutes', '1 Hour', '2 Hours', '3 Hours'];
+  // Remove three durations rapidly back-to-back without waiting between clicks
+  await driver.executeScript(() => {
+    ['5 Minutes', '10 Minutes', '15 Minutes'].forEach((label) => {
+      const btn = document.querySelector(`button[aria-label="Remove ${label}"]`);
+      if (btn) {
+        btn.click();
+      }
+    });
+  });
+  await driver.wait(async () => (
+    (await driver.findElements(By.css('.pause-durations__chip'))).length === 5
+  ), timeout);
+
+  // Remove remaining durations except 7 Minutes
+  const labelsToRemove = ['30 Minutes', '1 Hour', '2 Hours', '3 Hours'];
   for (const label of labelsToRemove) {
     const removeButton = await driver.wait(
       until.elementLocated(By.css(`button[aria-label="Remove ${label}"]`)),
@@ -294,7 +332,7 @@ async function assertCustomPauseDurations(driver, optionsUrl, popupUrl) {
   );
   assert.equal(await lastRemoveButton.isEnabled(), false);
 
-  // Verify persistence across reload
+  // Verify persistence across reload (none of the rapidly removed chips return)
   await openOptions(driver, optionsUrl);
   const chips = await driver.findElements(By.css('.pause-durations__chip-label'));
   assert.equal(chips.length, 1);
@@ -307,8 +345,19 @@ async function assertCustomPauseDurations(driver, optionsUrl, popupUrl) {
   assert.equal(pauseButtons.length, 1);
   assert.equal(await pauseButtons[0].getText(), '7 Minutes');
 
-  // Reset defaults from options page
+  // Verify max limit of 12 pause durations disables the add form
   await openOptions(driver, optionsUrl);
+  const extraMinutes = ['1', '2', '3', '4', '5', '6', '8', '9', '10', '11', '12'];
+  for (const mins of extraMinutes) {
+    const input = await driver.findElement(By.id('pauseDurationAmount'));
+    await input.clear();
+    await input.sendKeys(mins);
+    await clickButton(driver, 'Add');
+  }
+  await waitForText(driver, By.css('.pause-durations__hint'), 'Maximum of 12 pause durations reached.');
+  assert.equal(await driver.findElement(By.id('pauseDurationAmount')).isEnabled(), false);
+
+  // Reset defaults from options page
   await clickButton(driver, 'Reset defaults');
   await driver.wait(async () => (
     (await driver.findElements(By.css('.pause-durations__chip'))).length === 6
@@ -359,6 +408,15 @@ async function assertPopupControlsAndPauseFlow(driver, optionsUrl, popupUrl, tar
   await driver.findElement(By.css('.button--unpause')).click();
   await waitForText(driver, By.css('.status-card__title'), 'Blocker is on');
 
+  // Switching directly from PAUSED to OFF via segmented toggle clears countdown cleanly
+  await clickButton(driver, '5 Minutes');
+  await waitForText(driver, By.css('.status-card__title'), 'Blocker is paused');
+  await driver.findElement(By.css('label[for="off"]')).click();
+  await waitForText(driver, By.css('.status-card__title'), 'Blocker is off');
+  assert.equal((await driver.findElements(By.css('.button--unpause'))).length, 0);
+  await driver.findElement(By.css('label[for="on"]')).click();
+  await waitForText(driver, By.css('.status-card__title'), 'Blocker is on');
+
   await driver.switchTo().window(targetTab);
   await driver.wait(async () => (await driver.getCurrentUrl()).includes('/resources/redirect.html?'), timeout);
 
@@ -394,6 +452,25 @@ async function assertPopupControlsAndPauseFlow(driver, optionsUrl, popupUrl, tar
   await waitForText(driver, By.css('.status-card__title'), 'Blocker is paused');
   await driver.findElement(By.css('.button--unpause')).click();
   await waitForText(driver, By.css('.status-card__title'), 'Blocker is on');
+
+  // Options wait modal for Delete and unchecking subdomain blocking (cancel preserves state)
+  await openOptions(driver, optionsUrl);
+  await clickButton(driver, 'Delete');
+  await waitForText(driver, By.css('.wait-section__label'), 'Removing localhost');
+  await clickButton(driver, 'Cancel');
+  await driver.wait(async () => (
+    (await driver.findElements(By.css('.wait-modal'))).length === 0
+  ), timeout);
+  await waitForText(driver, By.css('.blocklist__list'), 'localhost');
+
+  const localhostScope = By.css('input[aria-label="Block subdomains of localhost as well"]');
+  await driver.findElement(localhostScope).click();
+  await waitForText(driver, By.css('.wait-section__label'), 'Allowing subdomains of localhost');
+  await clickButton(driver, 'Cancel');
+  await driver.wait(async () => (
+    (await driver.findElements(By.css('.wait-modal'))).length === 0
+  ), timeout);
+  assert.equal(await driver.findElement(localhostScope).isSelected(), true);
 
   // Clean up: disable delay and remove localhost
   await openOptions(driver, optionsUrl);
@@ -468,6 +545,97 @@ async function assertToolbarPopupDomainActions(driver, addonId, optionsUrl, targ
   await driver.switchTo().window(siteTab);
   await driver.close();
   await driver.switchTo().window(optionsTab);
+}
+
+async function assertCrossTabSyncAndDelayedToolbarFlows(driver, addonId, optionsUrl, targetUrl) {
+  const root = new URL(targetUrl);
+  root.hostname = 'youtube.localhost';
+
+  // Open Options while blocker is OFF and delayBeforeStopping is ON
+  await openOptions(driver, optionsUrl);
+  await runInExtension(driver, function resetAttempts() {
+    const done = arguments[arguments.length - 1];
+    browser.storage.local.set({ bypassAttemptCount: 0, bypassAttemptCountDate: '' })
+      .then(() => done(null), (error) => done(error.message));
+  });
+  await setCheckbox(driver, 'delayBeforeStopping', true);
+  await clickButton(driver, 'Turn blocker off');
+  await waitForText(driver, By.css('.wait-section__label'), 'Turning blocker off');
+  await waitForText(driver, By.css('.extension-status__title'), 'Blocker is off');
+  await runInExtension(driver, function resetAttemptsAfterOff() {
+    const done = arguments[arguments.length - 1];
+    browser.storage.local.set({ bypassAttemptCount: 0, bypassAttemptCountDate: '' })
+      .then(() => done(null), (error) => done(error.message));
+  });
+  const optionsTab = await driver.getWindowHandle();
+
+  // From another tab, turn blocker ON and block youtube.localhost via real toolbar popup
+  await driver.switchTo().newWindow('tab');
+  const siteTab = await driver.getWindowHandle();
+  await assertAccessible(driver, root.href);
+
+  await openToolbarPopup(driver, addonId);
+  await waitForToolbarPopupText(driver, optionsTab, '.status-card__title', 'Blocker is off');
+  await clickToolbarPopupElement(driver, optionsTab, 'label[for="on"]');
+  await waitForToolbarPopupText(driver, optionsTab, '.status-card__title', 'Blocker is on');
+  await waitForToolbarPopupText(driver, optionsTab, '.button-add', 'Block youtube.localhost');
+  await clickToolbarPopupElement(driver, optionsTab, '.button-add');
+  await waitForToolbarPopupText(driver, optionsTab, '.button-remove', 'Allow youtube.localhost');
+  await closeToolbarPopup(driver);
+
+  // Switch back to the UNRELOADED Options tab: status & blocklist synced live, and Delete enforces wait
+  await driver.switchTo().window(optionsTab);
+  await waitForText(driver, By.css('.extension-status__title'), 'Blocker is on');
+  await waitForText(driver, By.css('.blocklist__list'), 'youtube.localhost');
+  await clickButton(driver, 'Delete');
+  await waitForText(driver, By.css('.wait-section__label'), 'Removing youtube.localhost');
+  await clickButton(driver, 'Cancel');
+  await driver.wait(async () => (
+    (await driver.findElements(By.css('.wait-modal'))).length === 0
+  ), timeout);
+
+  // Delayed Allow in real toolbar popup hides settings cog, completes after 3s, and unblocks site
+  await driver.switchTo().window(siteTab);
+  await assertBlocked(driver, root.href);
+  await openToolbarPopup(driver, addonId);
+  await waitForToolbarPopupText(driver, optionsTab, '.button-remove', 'Allow youtube.localhost');
+  await clickToolbarPopupElement(driver, optionsTab, '.button-remove');
+  await waitForToolbarPopupText(driver, optionsTab, '.wait-section__label', 'Allowing youtube.localhost');
+  assert.equal(await hasToolbarPopupElement(driver, optionsTab, '.header__options'), false);
+  // Keep siteTab active while the 3s countdown finishes so DomainButton remounts for youtube.localhost
+  await driver.switchTo().window(siteTab);
+  await driver.sleep(3400);
+  await waitForToolbarPopupText(driver, optionsTab, '.button-add', 'Block youtube.localhost');
+  await closeToolbarPopup(driver);
+
+  await driver.switchTo().window(siteTab);
+  await assertAccessible(driver, root.href);
+
+  // Second bypass attempt escalates wait duration from 3s to 5s
+  await openToolbarPopup(driver, addonId);
+  await waitForToolbarPopupText(driver, optionsTab, '.status-card__title', 'Blocker is on');
+  await clickToolbarPopupElement(driver, optionsTab, 'label[for="off"]');
+  await waitForToolbarPopupText(driver, optionsTab, '.wait-section__label', 'Turning blocker off');
+  const escalatedLabel = await getToolbarPopupText(driver, optionsTab, '.wait-section__label');
+  assert.match(escalatedLabel, /in [45]s\.\.\./);
+  await clickToolbarPopupElement(driver, optionsTab, '.button--cancel-wait');
+  await waitForToolbarPopupText(driver, optionsTab, '.status-card__title', 'Blocker is on');
+  await closeToolbarPopup(driver);
+
+  // Clean up for subsequent steps
+  await driver.switchTo().window(siteTab);
+  await driver.close();
+  await driver.switchTo().window(optionsTab);
+  await runInExtension(driver, function disableDelayAndReset() {
+    const done = arguments[arguments.length - 1];
+    browser.runtime.sendMessage({
+      type: 'updateExtensionSetting',
+      key: 'delayBeforeStopping',
+      value: 'off',
+    })
+      .then(() => browser.storage.local.set({ bypassAttemptCount: 0, bypassAttemptCountDate: '' }))
+      .then(() => done(null), (error) => done(error.message));
+  });
 }
 
 async function setSubdomainScope(driver, checked) {
@@ -614,6 +782,10 @@ async function main() {
 
     await runStep('Toolbar popup block/allow site, parent-block manage, and settings cog', () => (
       assertToolbarPopupDomainActions(driver, addonId, optionsUrl, targetUrl)
+    ));
+
+    await runStep('Cross-tab live sync and delayed toolbar popup flows', () => (
+      assertCrossTabSyncAndDelayedToolbarFlows(driver, addonId, optionsUrl, targetUrl)
     ));
 
     await runStep('Subdomain blocking, legacy migration, and live tab updates', () => (

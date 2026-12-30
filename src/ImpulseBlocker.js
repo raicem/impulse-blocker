@@ -103,7 +103,7 @@ class ImpulseBlocker {
   }
 
   attachWebRequestListener() {
-    return this.storageHandler.getBlockedWebsites().then(({ sites }) => {
+    return this.storageHandler.getBlockedWebsites().then(({ sites = [] }) => {
       const normalizedSites = sites.reduce((accumulator, site) => {
         try {
           return [
