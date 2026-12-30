@@ -7,8 +7,10 @@ import MessageTypes from '../../enums/messages';
 import SettingTypes from '../../enums/settings';
 import { openOptionsPage } from '../../utils/functions';
 import { getWaitDurationMs } from '../../utils/waitDuration';
+import { applyDarkModeSetting, getDarkModeSetting } from '../../utils/theme';
 import ExtensionStatus from './ExtensionStatus';
 import DomainButton from './DomainButton';
+import PauseSection from './Pause/PauseSection';
 import WaitCountdown from '../../components/WaitCountdown';
 
 export default class Popup extends React.Component {
@@ -38,6 +40,12 @@ export default class Popup extends React.Component {
   componentDidMount() {
     this.updateExtensionStatus();
     this.scheduleDailyStatusRefresh();
+  }
+
+  componentDidUpdate(prevProps, prevState) {
+    if (prevState.extensionSettings !== this.state.extensionSettings) {
+      applyDarkModeSetting(getDarkModeSetting(this.state.extensionSettings));
+    }
   }
 
   componentWillUnmount() {
@@ -214,13 +222,17 @@ export default class Popup extends React.Component {
               <>
                 <ExtensionStatus
                   extensionStatus={this.state.extensionStatus}
-                  pausedUntil={this.state.pausedUntil}
                   extensionSettings={this.state.extensionSettings}
                   onStatusChange={this.handleStatusChange}
-                  onPause={this.handlePause}
-                  onRefresh={this.updateExtensionStatus}
                 />
                 <DomainButton onAllowDomain={this.handleAllowDomain} />
+                <PauseSection
+                  pausedUntil={this.state.pausedUntil}
+                  extensionStatus={this.state.extensionStatus}
+                  extensionSettings={this.state.extensionSettings}
+                  onPause={this.handlePause}
+                  onChange={this.updateExtensionStatus}
+                />
               </>
             )}
           </main>

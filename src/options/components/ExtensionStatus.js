@@ -16,6 +16,7 @@ export default function ExtensionStatus(props) {
           <ExtenisonStatusButton
             onClick={() => props.onStatusUpdate(ExtensionStatusTypes.OFF)}
             value="Turn blocker off"
+            variant="ghost"
           />
         </div>
       )}

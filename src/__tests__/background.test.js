@@ -79,6 +79,7 @@ test('fresh install initializes sites, status, and default 1.6.0 settings with d
     { key: SettingTypes.SHOW_ON_OFF_BUTTONS_IN_POPUP, value: SettingTypes.ON },
     { key: SettingTypes.SHOW_PAUSE_BUTTONS_IN_POPUP, value: SettingTypes.ON },
     { key: SettingTypes.PAUSE_DURATIONS, value: [...DEFAULT_PAUSE_DURATIONS] },
+    { key: SettingTypes.DARK_MODE, value: SettingTypes.AUTO },
     { key: SettingTypes.DELAY_BEFORE_STOPPING, value: SettingTypes.ON },
   ]);
 });
@@ -101,6 +102,7 @@ test('upgrading from 1.5.0 migrates holdToConfirmPause=on to delayBeforeStopping
     { key: SettingTypes.SHOW_ON_OFF_BUTTONS_IN_POPUP, value: SettingTypes.OFF },
     { key: SettingTypes.SHOW_PAUSE_BUTTONS_IN_POPUP, value: SettingTypes.ON },
     { key: SettingTypes.PAUSE_DURATIONS, value: [...DEFAULT_PAUSE_DURATIONS] },
+    { key: SettingTypes.DARK_MODE, value: SettingTypes.AUTO },
     { key: SettingTypes.DELAY_BEFORE_STOPPING, value: SettingTypes.ON },
   ]);
 });
@@ -123,6 +125,7 @@ test('upgrading from 1.5.0 migrates holdToConfirmPause=off to delayBeforeStoppin
     { key: SettingTypes.SHOW_ON_OFF_BUTTONS_IN_POPUP, value: SettingTypes.ON },
     { key: SettingTypes.SHOW_PAUSE_BUTTONS_IN_POPUP, value: SettingTypes.ON },
     { key: SettingTypes.PAUSE_DURATIONS, value: [...DEFAULT_PAUSE_DURATIONS] },
+    { key: SettingTypes.DARK_MODE, value: SettingTypes.AUTO },
     { key: SettingTypes.DELAY_BEFORE_STOPPING, value: SettingTypes.OFF },
   ]);
 });
@@ -144,6 +147,7 @@ test('upgrading from pre-1.4.0 without holdToConfirmPause defaults delayBeforeSt
     { key: SettingTypes.SHOW_ON_OFF_BUTTONS_IN_POPUP, value: SettingTypes.ON },
     { key: SettingTypes.SHOW_PAUSE_BUTTONS_IN_POPUP, value: SettingTypes.ON },
     { key: SettingTypes.PAUSE_DURATIONS, value: [...DEFAULT_PAUSE_DURATIONS] },
+    { key: SettingTypes.DARK_MODE, value: SettingTypes.AUTO },
     { key: SettingTypes.DELAY_BEFORE_STOPPING, value: SettingTypes.OFF },
   ]);
 });
@@ -153,6 +157,7 @@ test('already migrated 1.6.0 settings with custom pause durations are left untou
     { key: SettingTypes.SHOW_ON_OFF_BUTTONS_IN_POPUP, value: SettingTypes.ON },
     { key: SettingTypes.SHOW_PAUSE_BUTTONS_IN_POPUP, value: SettingTypes.ON },
     { key: SettingTypes.PAUSE_DURATIONS, value: [7, 45] },
+    { key: SettingTypes.DARK_MODE, value: SettingTypes.ON },
     { key: SettingTypes.DELAY_BEFORE_STOPPING, value: SettingTypes.ON },
   ];
   const storage = {

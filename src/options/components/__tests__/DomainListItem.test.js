@@ -9,7 +9,7 @@ test.each([undefined, true, false])('the checkbox reflects includeSubdomains=%s'
   );
   const checkbox = renderer.root.findByType('input');
   expect(checkbox.props.checked).toBe(includeSubdomains !== false);
-  expect(checkbox.props['aria-label']).toBe('Block subdomains of youtube.com as well');
+  expect(checkbox.props['aria-label']).toBe('Include subdomains for youtube.com');
   checkbox.props.onChange({ target: { checked: false } });
   expect(onScopeChange).toHaveBeenCalledWith('youtube.com', false);
   renderer.unmount();

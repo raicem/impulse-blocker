@@ -56,6 +56,10 @@ browser.runtime.onInstalled.addListener(() => {
         key: SettingTypes.PAUSE_DURATIONS,
         value: [...DEFAULT_PAUSE_DURATIONS],
       },
+      {
+        key: SettingTypes.DARK_MODE,
+        value: SettingTypes.AUTO,
+      },
     ];
 
     const freshInstallSettings = [

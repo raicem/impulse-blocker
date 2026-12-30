@@ -161,7 +161,7 @@ test('deleting a blocked site waits before removing it', async () => {
   const renderer = await renderOptions();
 
   const deleteButton = renderer.root.findAllByType('button')
-    .find((btn) => btn.children.join('') === 'Delete');
+    .find((btn) => btn.children.join('') === 'Remove');
 
   await act(async () => {
     deleteButton.props.onClick();
@@ -190,7 +190,7 @@ test('unchecking subdomain blocking waits while checking it executes immediately
   });
 
   const scopeCheckbox = renderer.root.findByProps({
-    'aria-label': 'Block subdomains of example.com as well',
+    'aria-label': 'Include subdomains for example.com',
   });
 
   await act(async () => {
@@ -213,7 +213,7 @@ test('unchecking subdomain blocking waits while checking it executes immediately
   });
 
   const updatedCheckbox = renderer.root.findByProps({
-    'aria-label': 'Block subdomains of example.com as well',
+    'aria-label': 'Include subdomains for example.com',
   });
   await act(async () => {
     updatedCheckbox.props.onChange({ target: { checked: true } });
@@ -271,6 +271,11 @@ test('disabling the wait setting itself requires waiting while active', async ()
 
 test('customizing pause durations persists the updated list and hides editor when pause buttons are disabled', async () => {
   const renderer = await renderOptions();
+
+  const addToggle = renderer.root.findByProps({ className: 'pause-durations__add-toggle' });
+  await act(async () => {
+    addToggle.props.onClick();
+  });
 
   const input = renderer.root.findByProps({ id: 'pauseDurationAmount' });
   const durationForm = renderer.root.findByProps({ className: 'pause-durations__form' });
@@ -351,7 +356,7 @@ test('syncs status, bypass count, settings, and sites when storage changes from 
 
   // Deleting a site now enforces the delay with the synced escalated wait duration (10s for 2 attempts).
   const deleteButtons = renderer.root.findAllByType('button')
-    .filter((btn) => btn.children.join('') === 'Delete');
+    .filter((btn) => btn.children.join('') === 'Remove');
   await act(async () => {
     deleteButtons[0].props.onClick();
   });
@@ -459,7 +464,7 @@ test('ignores new actions while a wait countdown is pending and uses a fresh key
   });
 
   const deleteButton = renderer.root.findAllByType('button')
-    .find((btn) => btn.children.join('') === 'Delete');
+    .find((btn) => btn.children.join('') === 'Remove');
   const turnOffButton = renderer.root.findAllByType('button')
     .find((btn) => btn.children.join('') === 'Turn blocker off');
   const onOffCheckbox = renderer.root.findByProps({ id: 'onOffButton' });
@@ -623,4 +628,59 @@ test('shows an error alert when adding an invalid domain is rejected', async () 
   expect(renderer.root.findByProps({ id: 'site' }).props.value).toBe('reddit.*');
 
   renderer.unmount();
+});
+
+test('theme setting switches between system, light, and dark and updates root data-theme', async () => {
+  const previousDocument = global.document;
+  global.document = {
+    documentElement: { dataset: {} },
+    addEventListener: jest.fn(),
+    removeEventListener: jest.fn(),
+  };
+
+  try {
+    const renderer = await renderOptions();
+
+    const findThemeButton = (label) => renderer.root
+      .findByProps({ 'aria-labelledby': 'themeLabel' })
+      .findAllByType('button')
+      .find((btn) => btn.children.join('') === label);
+
+    expect(findThemeButton('System').props['aria-pressed']).toBe(true);
+    expect(global.document.documentElement.dataset.theme).toBeUndefined();
+
+    await act(async () => {
+      findThemeButton('Dark').props.onClick();
+    });
+
+    expect(global.browser.runtime.sendMessage).toHaveBeenCalledWith({
+      type: MessageTypes.UPDATE_EXTENSION_SETTING,
+      key: SettingTypes.DARK_MODE,
+      value: SettingTypes.ON,
+    });
+    expect(findThemeButton('Dark').props['aria-pressed']).toBe(true);
+    expect(global.document.documentElement.dataset.theme).toBe('dark');
+
+    await act(async () => {
+      findThemeButton('Light').props.onClick();
+    });
+
+    expect(global.browser.runtime.sendMessage).toHaveBeenCalledWith({
+      type: MessageTypes.UPDATE_EXTENSION_SETTING,
+      key: SettingTypes.DARK_MODE,
+      value: SettingTypes.OFF,
+    });
+    expect(findThemeButton('Light').props['aria-pressed']).toBe(true);
+    expect(global.document.documentElement.dataset.theme).toBe('light');
+
+    await act(async () => {
+      findThemeButton('System').props.onClick();
+    });
+
+    expect(global.document.documentElement.dataset.theme).toBeUndefined();
+
+    renderer.unmount();
+  } finally {
+    global.document = previousDocument;
+  }
 });

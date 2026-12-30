@@ -6,26 +6,26 @@ export default function DomainListItem({
 }) {
   return (
     <li className="blocklist__item">
-      <div className="blocklist__entry">
-        <span className="blocklist__domain">{domain}</span>
+      <span className="blocklist__domain">{domain}</span>
+      <div className="blocklist__actions">
         <label className="blocklist__scope">
           <input
             type="checkbox"
             checked={includeSubdomains !== false}
             disabled={disabled}
-            aria-label={`Block subdomains of ${domain} as well`}
+            aria-label={`Include subdomains for ${domain}`}
             onChange={(event) => onScopeChange(domain, event.target.checked)}
           />
-          Block subdomains as well
+          Include subdomains
         </label>
+        <button
+          className="button button--ghost button--small"
+          onClick={() => onClick(domain)}
+          disabled={disabled}
+        >
+          Remove
+        </button>
       </div>
-      <button
-        className="button button--ghost button--small"
-        onClick={() => onClick(domain)}
-        disabled={disabled}
-      >
-        Delete
-      </button>
     </li>
   );
 }

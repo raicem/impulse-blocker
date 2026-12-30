@@ -276,10 +276,53 @@ async function assertOptionsPage(driver, optionsUrl, popupUrl) {
 
   await openOptions(driver, optionsUrl);
   assert.equal(await driver.findElement(By.id('delayBeforeStopping')).isSelected(), false);
+
+  // Verify Theme selector updates Options and Popup immediately and persists
+  const clickTheme = async (label) => {
+    const btn = await driver.findElement(
+      By.xpath(`//*[@aria-labelledby="themeLabel"]//button[normalize-space()="${label}"]`),
+    );
+    await btn.click();
+  };
+
+  await clickTheme('Light');
+  await driver.wait(async () => (
+    (await driver.executeScript(() => document.documentElement.dataset.theme || null)) === 'light'
+  ), timeout);
+  assert.equal(
+    await driver.executeScript(() => getComputedStyle(document.documentElement).backgroundColor),
+    'rgb(255, 255, 255)',
+  );
+
+  await clickTheme('Dark');
+  await driver.wait(async () => (
+    (await driver.executeScript(() => document.documentElement.dataset.theme || null)) === 'dark'
+  ), timeout);
+  assert.equal(
+    await driver.executeScript(() => getComputedStyle(document.documentElement).backgroundColor),
+    'rgb(28, 27, 34)',
+  );
+
+  await openPopup(driver, popupUrl);
+  await driver.wait(async () => (
+    (await driver.executeScript(() => document.documentElement.dataset.theme || null)) === 'dark'
+  ), timeout);
+  assert.equal(
+    await driver.executeScript(() => getComputedStyle(document.body).backgroundColor),
+    'rgb(28, 27, 34)',
+  );
+
+  await openOptions(driver, optionsUrl);
+  await clickTheme('System');
+  await driver.wait(async () => (
+    (await driver.executeScript(() => document.documentElement.dataset.theme || null)) === null
+  ), timeout);
 }
 
 async function assertCustomPauseDurations(driver, optionsUrl, popupUrl) {
   await openOptions(driver, optionsUrl);
+  assert.equal((await driver.findElements(By.id('pauseDurationAmount'))).length, 0);
+  await clickButton(driver, '+ Add');
   await driver.wait(until.elementLocated(By.id('pauseDurationAmount')), timeout);
 
   // Add a custom 7-minute duration
@@ -345,8 +388,9 @@ async function assertCustomPauseDurations(driver, optionsUrl, popupUrl) {
   assert.equal(pauseButtons.length, 1);
   assert.equal(await pauseButtons[0].getText(), '7 Minutes');
 
-  // Verify max limit of 12 pause durations disables the add form
+  // Verify max limit of 12 pause durations hides the add form
   await openOptions(driver, optionsUrl);
+  await clickButton(driver, '+ Add');
   const extraMinutes = ['1', '2', '3', '4', '5', '6', '8', '9', '10', '11', '12'];
   for (const mins of extraMinutes) {
     const input = await driver.findElement(By.id('pauseDurationAmount'));
@@ -355,7 +399,8 @@ async function assertCustomPauseDurations(driver, optionsUrl, popupUrl) {
     await clickButton(driver, 'Add');
   }
   await waitForText(driver, By.css('.pause-durations__hint'), 'Maximum of 12 pause durations reached.');
-  assert.equal(await driver.findElement(By.id('pauseDurationAmount')).isEnabled(), false);
+  assert.equal((await driver.findElements(By.id('pauseDurationAmount'))).length, 0);
+  assert.equal((await driver.findElements(By.css('.pause-durations__add-toggle'))).length, 0);
 
   // Reset defaults from options page
   await clickButton(driver, 'Reset defaults');
@@ -455,7 +500,7 @@ async function assertPopupControlsAndPauseFlow(driver, optionsUrl, popupUrl, tar
 
   // Options wait modal for Delete and unchecking subdomain blocking (cancel preserves state)
   await openOptions(driver, optionsUrl);
-  await clickButton(driver, 'Delete');
+  await clickButton(driver, 'Remove');
   await waitForText(driver, By.css('.wait-section__label'), 'Removing localhost');
   const activeModalButtonText = await driver.executeScript(() => (
     document.activeElement && document.activeElement.closest('.wait-modal')
@@ -469,7 +514,7 @@ async function assertPopupControlsAndPauseFlow(driver, optionsUrl, popupUrl, tar
   ), timeout);
   await waitForText(driver, By.css('.blocklist__list'), 'localhost');
 
-  const localhostScope = By.css('input[aria-label="Block subdomains of localhost as well"]');
+  const localhostScope = By.css('input[aria-label="Include subdomains for localhost"]');
   await driver.findElement(localhostScope).click();
   await waitForText(driver, By.css('.wait-section__label'), 'Allowing subdomains of localhost');
   await clickButton(driver, 'Cancel');
@@ -489,7 +534,7 @@ async function assertPopupControlsAndPauseFlow(driver, optionsUrl, popupUrl, tar
     }).then(() => done(null), (error) => done(error.message));
   });
   await openOptions(driver, optionsUrl);
-  await clickButton(driver, 'Delete');
+  await clickButton(driver, 'Remove');
   await driver.wait(async () => {
     const list = await driver.findElement(By.css('.blocklist__list'));
     return !(await list.getText()).includes('localhost');
@@ -593,7 +638,7 @@ async function assertCrossTabSyncAndDelayedToolbarFlows(driver, addonId, options
   await driver.switchTo().window(optionsTab);
   await waitForText(driver, By.css('.extension-status__title'), 'Blocker is on');
   await waitForText(driver, By.css('.blocklist__list'), 'youtube.localhost');
-  await clickButton(driver, 'Delete');
+  await clickButton(driver, 'Remove');
   await waitForText(driver, By.css('.wait-section__label'), 'Removing youtube.localhost');
   await clickButton(driver, 'Cancel');
   await driver.wait(async () => (
@@ -645,7 +690,7 @@ async function assertCrossTabSyncAndDelayedToolbarFlows(driver, addonId, options
 }
 
 async function setSubdomainScope(driver, checked) {
-  const locator = By.css('input[aria-label="Block subdomains of youtube.localhost as well"]');
+  const locator = By.css('input[aria-label="Include subdomains for youtube.localhost"]');
   const checkbox = await driver.wait(until.elementLocated(locator), timeout);
   if ((await checkbox.isSelected()) !== checked) {
     await checkbox.click();
@@ -668,7 +713,7 @@ async function assertSubdomainBlocking(driver, optionsUrl, targetUrl) {
 
   await openOptions(driver, optionsUrl);
   await addSite(driver, 'youtube.localhost');
-  const checkbox = By.css('input[aria-label="Block subdomains of youtube.localhost as well"]');
+  const checkbox = By.css('input[aria-label="Include subdomains for youtube.localhost"]');
   assert.equal(await driver.findElement(checkbox).isSelected(), true);
   await waitForText(driver, By.css('.header__link'), 'v1.6.0');
 

@@ -1,7 +1,6 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import ExtensionStatusTypes from '../../enums/extensionStatus';
-import PauseSection from './Pause/PauseSection';
 import SettingTypes from '../../enums/settings';
 
 const STATUS_LABELS = {
@@ -64,13 +63,6 @@ export default class ExtensionStatus extends React.Component {
             </form>
           )}
         </div>
-        <PauseSection
-          pausedUntil={this.props.pausedUntil}
-          extensionStatus={extensionStatus}
-          extensionSettings={this.props.extensionSettings}
-          onPause={this.props.onPause}
-          onChange={this.props.onRefresh}
-        />
       </div>
     );
   }
@@ -78,18 +70,12 @@ export default class ExtensionStatus extends React.Component {
 
 ExtensionStatus.defaultProps = {
   extensionStatus: null,
-  pausedUntil: null,
   extensionSettings: [],
   onStatusChange: () => {},
-  onPause: null,
-  onRefresh: () => {},
 };
 
 ExtensionStatus.propTypes = {
   extensionStatus: PropTypes.string,
-  pausedUntil: PropTypes.string,
   extensionSettings: PropTypes.arrayOf(PropTypes.object),
   onStatusChange: PropTypes.func,
-  onPause: PropTypes.func,
-  onRefresh: PropTypes.func,
 };

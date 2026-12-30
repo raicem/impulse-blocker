@@ -5,6 +5,7 @@ import ExtensionStatusTypes from '../../enums/extensionStatus';
 import MessageTypes from '../../enums/messages';
 import SettingTypes from '../../enums/settings';
 import { getWaitDurationMs } from '../../utils/waitDuration';
+import { applyDarkModeSetting, getDarkModeSetting } from '../../utils/theme';
 import WaitCountdown from '../../components/WaitCountdown';
 import DomainListItem from './DomainListItem';
 import SettingsSection from './SettingsSection';
@@ -63,11 +64,16 @@ export default class Options extends React.Component {
     ]);
 
     if (this.mounted) {
+      applyDarkModeSetting(getDarkModeSetting(this.state.extensionSettings));
       this.scheduleDailyStatusRefresh();
     }
   }
 
   componentDidUpdate(prevProps, prevState) {
+    if (prevState.extensionSettings !== this.state.extensionSettings) {
+      applyDarkModeSetting(getDarkModeSetting(this.state.extensionSettings));
+    }
+
     if (typeof document === 'undefined') {
       return;
     }
@@ -509,16 +515,16 @@ export default class Options extends React.Component {
               />
               <input
                 type="submit"
-                className="button button--red"
+                className="button button--ink"
                 value="Block"
                 disabled={this.state.savingDomain !== null || pendingAction !== null}
               />
             </form>
-            <hr />
-            <p className="blocklist__help">
-              Uncheck “Block subdomains as well” to block only the listed domain and its www. address.
-            </p>
-            {this.state.error && <p role="alert">{this.state.error}</p>}
+            {this.state.error && (
+              <p className="blocklist__error" role="alert">
+                {this.state.error}
+              </p>
+            )}
             <ul className="blocklist__list">
               {count === 0 ? (
                 <li className="blocklist__empty">

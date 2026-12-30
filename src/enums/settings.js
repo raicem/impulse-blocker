@@ -3,6 +3,8 @@ const settings = {
   SHOW_PAUSE_BUTTONS_IN_POPUP: 'showPauseButtonsInPopup',
   PAUSE_DURATIONS: 'pauseDurations',
   DELAY_BEFORE_STOPPING: 'delayBeforeStopping',
+  DARK_MODE: 'darkMode',
+  AUTO: 'auto',
   ON: 'on',
   OFF: 'off',
 };

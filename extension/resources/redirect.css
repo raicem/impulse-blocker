@@ -1,44 +1,67 @@
+* {
+  box-sizing: border-box;
+}
+
 body {
-    height: 200px;
-    width: 400px;
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    margin-top: -100px;
-    margin-left: -200px;
+  margin: 0;
+  min-height: 100vh;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    sans-serif;
+  text-align: center;
+  line-height: 1.5;
+}
+
+h1 {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+h2 {
+  margin: 0;
+  max-width: 440px;
+  font-size: 16px;
+  font-weight: 400;
 }
 
 a {
-    color: inherit;
-    text-decoration: none;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 a:hover {
-    text-decoration: underline;
-}
-
-h1,
-h2 {
-    font-family: Helvetica, Arial, sans-serif;
-    letter-spacing: -1px;
-    text-align: center;
-    font-weight: 400;
+  opacity: 0.8;
 }
 
 body.light {
-    background-color: #f7f7f7;
-    color: #1e2022;
+  background-color: #ffffff;
+  color: #15141a;
+}
+
+body.light h2 {
+  color: #5b5b66;
 }
 
 body.light a {
-    color: #0278ae;
+  color: #15141a;
 }
 
 body.dark {
-    background-color: #222831;
-    color: #eeeeee;
+  background-color: #1c1b22;
+  color: #fbfbfe;
+}
+
+body.dark h2 {
+  color: #9f9fad;
 }
 
 body.dark a {
-    color: #b6d7de;
+  color: #fbfbfe;
 }

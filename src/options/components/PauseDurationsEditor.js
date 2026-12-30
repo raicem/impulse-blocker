@@ -18,13 +18,19 @@ export default class PauseDurationsEditor extends React.Component {
       amount: '',
       unit: 'minutes',
       error: '',
+      isAdding: false,
     };
+
+    this.amountInputRef = React.createRef();
+    this.addToggleRef = React.createRef();
 
     this.handleAmountChange = this.handleAmountChange.bind(this);
     this.handleUnitChange = this.handleUnitChange.bind(this);
     this.handleAdd = this.handleAdd.bind(this);
     this.handleRemove = this.handleRemove.bind(this);
     this.handleReset = this.handleReset.bind(this);
+    this.handleOpenAdd = this.handleOpenAdd.bind(this);
+    this.handleCancelAdd = this.handleCancelAdd.bind(this);
   }
 
   handleAmountChange(event) {
@@ -113,12 +119,37 @@ export default class PauseDurationsEditor extends React.Component {
     this.setState({ error: '' });
   }
 
+  handleOpenAdd() {
+    this.setState(
+      { isAdding: true, error: '' },
+      () => {
+        if (this.amountInputRef.current && typeof this.amountInputRef.current.focus === 'function') {
+          this.amountInputRef.current.focus();
+        }
+      },
+    );
+  }
+
+  handleCancelAdd() {
+    this.setState(
+      { isAdding: false, amount: '', error: '' },
+      () => {
+        if (this.addToggleRef.current && typeof this.addToggleRef.current.focus === 'function') {
+          this.addToggleRef.current.focus();
+        }
+      },
+    );
+  }
+
   render() {
     const { durations } = this.props;
-    const { amount, unit, error } = this.state;
+    const {
+      amount, unit, error, isAdding,
+    } = this.state;
     const isSingle = durations.length <= 1;
     const isAtLimit = durations.length >= MAX_PAUSE_DURATION_COUNT;
     const showReset = !isDefaultPauseDurations(durations);
+    const showForm = isAdding && !isAtLimit;
 
     return (
       <div className="pause-durations">
@@ -159,6 +190,18 @@ export default class PauseDurationsEditor extends React.Component {
               </li>
             );
           })}
+          {!isAtLimit && !isAdding && (
+            <li>
+              <button
+                ref={this.addToggleRef}
+                type="button"
+                className="pause-durations__add-toggle"
+                onClick={this.handleOpenAdd}
+              >
+                + Add
+              </button>
+            </li>
+          )}
         </ul>
 
         {isSingle && (
@@ -167,50 +210,60 @@ export default class PauseDurationsEditor extends React.Component {
           </p>
         )}
 
-        <form className="pause-durations__form" onSubmit={this.handleAdd} noValidate>
-          <input
-            id="pauseDurationAmount"
-            name="pauseDurationAmount"
-            type="number"
-            inputMode="numeric"
-            min={MIN_PAUSE_DURATION_MINUTES}
-            max={unit === 'hours' ? 24 : MAX_PAUSE_DURATION_MINUTES}
-            step="1"
-            className="form__input pause-durations__input"
-            placeholder={unit === 'hours' ? 'e.g. 2' : 'e.g. 20'}
-            aria-label="Pause duration amount"
-            value={amount}
-            onChange={this.handleAmountChange}
-            disabled={isAtLimit}
-          />
-          <div className="unit-toggle" role="group" aria-label="Pause duration unit">
+        {showForm && (
+          <form className="pause-durations__form" onSubmit={this.handleAdd} noValidate>
+            <input
+              ref={this.amountInputRef}
+              id="pauseDurationAmount"
+              name="pauseDurationAmount"
+              type="number"
+              inputMode="numeric"
+              min={MIN_PAUSE_DURATION_MINUTES}
+              max={unit === 'hours' ? 24 : MAX_PAUSE_DURATION_MINUTES}
+              step="1"
+              className="form__input pause-durations__input"
+              placeholder={unit === 'hours' ? 'e.g. 2' : 'e.g. 20'}
+              aria-label="Pause duration amount"
+              value={amount}
+              onChange={this.handleAmountChange}
+              disabled={isAtLimit}
+            />
+            <div className="unit-toggle" role="group" aria-label="Pause duration unit">
+              <button
+                type="button"
+                className={`unit-toggle__option${unit === 'minutes' ? ' unit-toggle__option--active' : ''}`}
+                aria-pressed={unit === 'minutes'}
+                onClick={() => this.handleUnitChange('minutes')}
+                disabled={isAtLimit}
+              >
+                Minutes
+              </button>
+              <button
+                type="button"
+                className={`unit-toggle__option${unit === 'hours' ? ' unit-toggle__option--active' : ''}`}
+                aria-pressed={unit === 'hours'}
+                onClick={() => this.handleUnitChange('hours')}
+                disabled={isAtLimit}
+              >
+                Hours
+              </button>
+            </div>
             <button
-              type="button"
-              className={`unit-toggle__option${unit === 'minutes' ? ' unit-toggle__option--active' : ''}`}
-              aria-pressed={unit === 'minutes'}
-              onClick={() => this.handleUnitChange('minutes')}
+              type="submit"
+              className="button button--ink pause-durations__add-button"
               disabled={isAtLimit}
             >
-              Minutes
+              Add
             </button>
             <button
               type="button"
-              className={`unit-toggle__option${unit === 'hours' ? ' unit-toggle__option--active' : ''}`}
-              aria-pressed={unit === 'hours'}
-              onClick={() => this.handleUnitChange('hours')}
-              disabled={isAtLimit}
+              className="button button--ghost pause-durations__cancel-button"
+              onClick={this.handleCancelAdd}
             >
-              Hours
+              Cancel
             </button>
-          </div>
-          <button
-            type="submit"
-            className="button button--ink pause-durations__add-button"
-            disabled={isAtLimit}
-          >
-            Add
-          </button>
-        </form>
+          </form>
+        )}
 
         {error && (
           <p className="pause-durations__error" role="alert">

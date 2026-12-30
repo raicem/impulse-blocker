@@ -14,9 +14,19 @@ function renderEditor(props = {}) {
   );
 }
 
+function openAddForm(renderer) {
+  const toggleButton = renderer.root.findByProps({ className: 'pause-durations__add-toggle' });
+  act(() => {
+    toggleButton.props.onClick();
+  });
+}
+
 test('adds a custom duration in minutes in sorted order', () => {
   const onChange = jest.fn();
   const renderer = renderEditor({ durations: [5, 30], onChange });
+
+  expect(renderer.root.findAllByProps({ id: 'pauseDurationAmount' }).length).toBe(0);
+  openAddForm(renderer);
 
   const input = renderer.root.findByProps({ id: 'pauseDurationAmount' });
   const form = renderer.root.findByType('form');
@@ -35,6 +45,8 @@ test('adds a custom duration in minutes in sorted order', () => {
 test('adds a custom duration in hours', () => {
   const onChange = jest.fn();
   const renderer = renderEditor({ durations: [5], onChange });
+
+  openAddForm(renderer);
 
   const hoursButton = renderer.root.findAllByType('button')
     .find((btn) => btn.children.join('') === 'Hours');
@@ -58,6 +70,8 @@ test('adds a custom duration in hours', () => {
 test('validates invalid, out-of-range, and duplicate durations', () => {
   const onChange = jest.fn();
   const renderer = renderEditor({ durations: [5, 60], onChange });
+
+  openAddForm(renderer);
 
   const input = renderer.root.findByProps({ id: 'pauseDurationAmount' });
   const form = renderer.root.findByType('form');
@@ -136,4 +150,41 @@ test('shows Reset defaults only when durations differ from defaults', () => {
   });
   expect(onChange).toHaveBeenCalledWith([...DEFAULT_PAUSE_DURATIONS]);
   customRenderer.unmount();
+});
+
+test('+ Add focuses the amount input and Cancel closes the form and returns focus', () => {
+  const inputFocus = jest.fn();
+  const toggleFocus = jest.fn();
+
+  const renderer = TestRenderer.create(
+    <PauseDurationsEditor
+      durations={[5, 15]}
+      onChange={jest.fn()}
+    />,
+    {
+      createNodeMock: (element) => {
+        if (element.props && element.props.id === 'pauseDurationAmount') {
+          return { focus: inputFocus };
+        }
+        if (element.props && element.props.className === 'pause-durations__add-toggle') {
+          return { focus: toggleFocus };
+        }
+        return null;
+      },
+    },
+  );
+
+  openAddForm(renderer);
+  expect(inputFocus).toHaveBeenCalledTimes(1);
+  expect(renderer.root.findAllByProps({ id: 'pauseDurationAmount' }).length).toBe(1);
+
+  const cancelButton = renderer.root.findAllByType('button')
+    .find((btn) => btn.children.join('') === 'Cancel');
+  act(() => {
+    cancelButton.props.onClick();
+  });
+
+  expect(renderer.root.findAllByProps({ id: 'pauseDurationAmount' }).length).toBe(0);
+  expect(toggleFocus).toHaveBeenCalledTimes(1);
+  renderer.unmount();
 });
