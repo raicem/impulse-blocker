@@ -1,15 +1,18 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const http = require('node:http');
+const os = require('node:os');
 const path = require('node:path');
 
 const { Builder, By, until } = require('selenium-webdriver');
+const { getBinaryPaths } = require('selenium-webdriver/common/driverFinder');
 const firefox = require('selenium-webdriver/firefox');
 
 const projectRoot = path.resolve(__dirname, '..');
 const extensionPath = path.join(projectRoot, 'extension');
 const resultsPath = path.join(projectRoot, 'test-results', 'e2e-firefox');
 const timeout = 10000;
+const pollInterval = 25;
 
 function startTestServer() {
   const server = http.createServer((_request, response) => {
@@ -33,13 +36,6 @@ function closeServer(server) {
   return new Promise((resolve, reject) => {
     server.close((error) => (error ? reject(error) : resolve()));
   });
-}
-
-async function runStep(name, fn) {
-  const start = Date.now();
-  await fn();
-  const elapsed = ((Date.now() - start) / 1000).toFixed(2);
-  console.log(`✓ ${name} (${elapsed}s)`);
 }
 
 async function saveScreenshot(driver, filename) {
@@ -221,6 +217,18 @@ async function setCheckbox(driver, id, checked) {
 async function runInExtension(driver, operation) {
   const result = await driver.executeAsyncScript(operation);
   assert.equal(result, null);
+}
+
+async function disableDelayBeforeStopping(driver, optionsUrl) {
+  await openOptions(driver, optionsUrl);
+  await runInExtension(driver, function disableDelay() {
+    const done = arguments[arguments.length - 1];
+    browser.runtime.sendMessage({
+      type: 'updateExtensionSetting',
+      key: 'delayBeforeStopping',
+      value: 'off',
+    }).then(() => done(null), (error) => done(error.message));
+  });
 }
 
 async function assertBlocked(driver, targetUrl) {
@@ -417,6 +425,7 @@ async function assertCustomPauseDurations(driver, optionsUrl, popupUrl) {
 }
 
 async function assertPopupControlsAndPauseFlow(driver, optionsUrl, popupUrl, targetUrl) {
+  await disableDelayBeforeStopping(driver, optionsUrl);
   await openOptions(driver, optionsUrl);
   await addSite(driver, 'localhost');
 
@@ -482,17 +491,13 @@ async function assertPopupControlsAndPauseFlow(driver, optionsUrl, popupUrl, tar
   await driver.switchTo().window(targetTab);
   await driver.wait(until.elementLocated(By.id('loaded')), timeout);
   await driver.wait(async () => (await driver.getCurrentUrl()).includes('/resources/redirect.html?'), timeout);
+}
+
+async function assertWaitBeforeStopping(driver, optionsUrl, popupUrl, targetUrl) {
+  await openOptions(driver, optionsUrl);
+  await addSite(driver, 'localhost');
 
   // Wait-before-stopping in popup: cancel keeps blocker on, completion pauses
-  await driver.switchTo().window(mainTab);
-  await openOptions(driver, optionsUrl);
-  await runInExtension(driver, function resetAttempts() {
-    const done = arguments[arguments.length - 1];
-    browser.storage.local.set({ bypassAttemptCount: 0, bypassAttemptCountDate: '' })
-      .then(() => done(null), (error) => done(error.message));
-  });
-  await setCheckbox(driver, 'delayBeforeStopping', true);
-
   await openPopup(driver, popupUrl);
   await clickButton(driver, '5 Minutes');
   await waitForText(driver, By.css('.wait-section__label'), 'Pausing for 5 Minutes');
@@ -530,16 +535,8 @@ async function assertPopupControlsAndPauseFlow(driver, optionsUrl, popupUrl, tar
   ), timeout);
   assert.equal(await driver.findElement(localhostScope).isSelected(), true);
 
-  // Clean up: disable delay and remove localhost
-  await openOptions(driver, optionsUrl);
-  await runInExtension(driver, function disableDelay() {
-    const done = arguments[arguments.length - 1];
-    browser.runtime.sendMessage({
-      type: 'updateExtensionSetting',
-      key: 'delayBeforeStopping',
-      value: 'off',
-    }).then(() => done(null), (error) => done(error.message));
-  });
+  // Without the delay, removing a site takes effect immediately
+  await disableDelayBeforeStopping(driver, optionsUrl);
   await openOptions(driver, optionsUrl);
   await clickButton(driver, 'Remove');
   await driver.wait(async () => {
@@ -547,10 +544,31 @@ async function assertPopupControlsAndPauseFlow(driver, optionsUrl, popupUrl, tar
     return !(await list.getText()).includes('localhost');
   }, timeout);
 
-  await driver.switchTo().window(targetTab);
-  await driver.close();
-  await driver.switchTo().window(mainTab);
   await assertAccessible(driver, targetUrl);
+}
+
+async function assertOptionsWaitPausesWhenTabUnfocused(driver, optionsUrl) {
+  await openOptions(driver, optionsUrl);
+  const optionsTab = await driver.getWindowHandle();
+  await driver.switchTo().newWindow('tab');
+  const otherTab = await driver.getWindowHandle();
+
+  await driver.switchTo().window(optionsTab);
+  await clickButton(driver, 'Turn blocker off');
+  await waitForText(driver, By.css('.wait-section__label'), 'Turning blocker off');
+
+  // Switch away for longer than the 3s wait: action must remain pending while unfocused
+  await driver.switchTo().window(otherTab);
+  await driver.sleep(3500);
+
+  // Returning to the options tab should still show the wait modal (not turned off yet)
+  await driver.switchTo().window(optionsTab);
+  assert.equal((await driver.findElements(By.css('.wait-modal'))).length, 1);
+  await waitForText(driver, By.css('.extension-status__title'), 'Blocker is on');
+
+  // Staying focused on the options tab allows the countdown to finish
+  await waitForText(driver, By.css('.extension-status__title'), 'Blocker is off');
+  assert.equal((await driver.findElements(By.css('.wait-modal'))).length, 0);
 }
 
 async function assertToolbarPopupDomainActions(driver, addonId, optionsUrl, targetUrl) {
@@ -559,6 +577,7 @@ async function assertToolbarPopupDomainActions(driver, addonId, optionsUrl, targ
   const music = new URL(root);
   music.hostname = 'music.youtube.localhost';
 
+  await disableDelayBeforeStopping(driver, optionsUrl);
   await openOptions(driver, optionsUrl);
   const optionsTab = await driver.getWindowHandle();
   await driver.switchTo().newWindow('tab');
@@ -599,10 +618,6 @@ async function assertToolbarPopupDomainActions(driver, addonId, optionsUrl, targ
   await waitForToolbarPopupText(driver, optionsTab, '.status-card__title', 'Blocker is on');
   await clickToolbarPopupElement(driver, optionsTab, '.header__options');
   await closeToolbarPopup(driver);
-
-  await driver.switchTo().window(siteTab);
-  await driver.close();
-  await driver.switchTo().window(optionsTab);
 }
 
 async function assertCrossTabSyncAndDelayedToolbarFlows(driver, addonId, optionsUrl, targetUrl) {
@@ -610,21 +625,11 @@ async function assertCrossTabSyncAndDelayedToolbarFlows(driver, addonId, options
   root.hostname = 'youtube.localhost';
 
   // Open Options while blocker is OFF and delayBeforeStopping is ON
+  await disableDelayBeforeStopping(driver, optionsUrl);
   await openOptions(driver, optionsUrl);
-  await runInExtension(driver, function resetAttempts() {
-    const done = arguments[arguments.length - 1];
-    browser.storage.local.set({ bypassAttemptCount: 0, bypassAttemptCountDate: '' })
-      .then(() => done(null), (error) => done(error.message));
-  });
-  await setCheckbox(driver, 'delayBeforeStopping', true);
   await clickButton(driver, 'Turn blocker off');
-  await waitForText(driver, By.css('.wait-section__label'), 'Turning blocker off');
   await waitForText(driver, By.css('.extension-status__title'), 'Blocker is off');
-  await runInExtension(driver, function resetAttemptsAfterOff() {
-    const done = arguments[arguments.length - 1];
-    browser.storage.local.set({ bypassAttemptCount: 0, bypassAttemptCountDate: '' })
-      .then(() => done(null), (error) => done(error.message));
-  });
+  await setCheckbox(driver, 'delayBeforeStopping', true);
   const optionsTab = await driver.getWindowHandle();
 
   // From another tab, turn blocker ON and block youtube.localhost via real toolbar popup
@@ -679,21 +684,6 @@ async function assertCrossTabSyncAndDelayedToolbarFlows(driver, addonId, options
   await clickToolbarPopupElement(driver, optionsTab, '.button--cancel-wait');
   await waitForToolbarPopupText(driver, optionsTab, '.status-card__title', 'Blocker is on');
   await closeToolbarPopup(driver);
-
-  // Clean up for subsequent steps
-  await driver.switchTo().window(siteTab);
-  await driver.close();
-  await driver.switchTo().window(optionsTab);
-  await runInExtension(driver, function disableDelayAndReset() {
-    const done = arguments[arguments.length - 1];
-    browser.runtime.sendMessage({
-      type: 'updateExtensionSetting',
-      key: 'delayBeforeStopping',
-      value: 'off',
-    })
-      .then(() => browser.storage.local.set({ bypassAttemptCount: 0, bypassAttemptCountDate: '' }))
-      .then(() => done(null), (error) => done(error.message));
-  });
 }
 
 async function setSubdomainScope(driver, checked) {
@@ -718,6 +708,7 @@ async function assertSubdomainBlocking(driver, optionsUrl, targetUrl) {
   const nested = new URL(root);
   nested.hostname = 'nested.music.youtube.localhost';
 
+  await disableDelayBeforeStopping(driver, optionsUrl);
   await openOptions(driver, optionsUrl);
   await addSite(driver, 'youtube.localhost');
   const checkbox = By.css('input[aria-label="Include subdomains for youtube.localhost"]');
@@ -803,75 +794,173 @@ async function assertSubdomainBlocking(driver, optionsUrl, targetUrl) {
   await saveScreenshot(driver, 'options-mobile.png');
 }
 
-async function main() {
-  await fs.rm(resultsPath, { recursive: true, force: true });
+// Every group runs in its own Firefox profile, so groups must not rely on state left by another one.
+// The slowest groups come first to keep the total time down.
+const groups = [
+  {
+    name: 'Options wait countdown pauses while tab is unfocused and resumes on return',
+    run: ({ driver, optionsUrl }) => assertOptionsWaitPausesWhenTabUnfocused(driver, optionsUrl),
+  },
+  {
+    name: 'Cross-tab live sync and delayed toolbar popup flows',
+    run: ({
+      driver, addonId, optionsUrl, targetUrl,
+    }) => assertCrossTabSyncAndDelayedToolbarFlows(driver, addonId, optionsUrl, targetUrl),
+  },
+  {
+    name: 'Wait before stopping in popup & options',
+    run: ({
+      driver, optionsUrl, popupUrl, targetUrl,
+    }) => assertWaitBeforeStopping(driver, optionsUrl, popupUrl, targetUrl),
+  },
+  {
+    name: 'Options page settings & popup visibility',
+    run: ({ driver, optionsUrl, popupUrl }) => assertOptionsPage(driver, optionsUrl, popupUrl),
+  },
+  {
+    name: 'Popup on/off toggle, pause/unpause, and auto-expiry',
+    run: ({
+      driver, optionsUrl, popupUrl, targetUrl,
+    }) => assertPopupControlsAndPauseFlow(driver, optionsUrl, popupUrl, targetUrl),
+  },
+  {
+    name: 'Subdomain blocking, legacy migration, and live tab updates',
+    run: ({ driver, optionsUrl, targetUrl }) => assertSubdomainBlocking(driver, optionsUrl, targetUrl),
+  },
+  {
+    name: 'Custom pause durations in options & popup',
+    run: ({ driver, optionsUrl, popupUrl }) => assertCustomPauseDurations(driver, optionsUrl, popupUrl),
+  },
+  {
+    name: 'Toolbar popup block/allow site, parent-block manage, and settings cog',
+    run: ({
+      driver, addonId, optionsUrl, targetUrl,
+    }) => assertToolbarPopupDomainActions(driver, addonId, optionsUrl, targetUrl),
+  },
+];
 
-  const { server, url: targetUrl } = await startTestServer();
-  const options = new firefox.Options()
+function getConcurrency() {
+  const requested = Number(process.env.E2E_JOBS);
+  if (Number.isInteger(requested) && requested > 0) {
+    return Math.min(requested, groups.length);
+  }
+
+  // Groups mostly wait on countdowns, so two browsers are fine even on small machines
+  return Math.min(Math.max(2, Math.floor(os.availableParallelism() / 2)), groups.length);
+}
+
+function createFirefoxOptions() {
+  return new firefox.Options()
     .addArguments('-headless')
     .setPreference('ui.popup.disable_autohide', true)
     .setPreference('network.dns.localDomains', 'youtube.localhost,www.youtube.localhost,music.youtube.localhost,nested.music.youtube.localhost')
     .windowSize({ width: 1280, height: 900 });
-  const service = new firefox.ServiceBuilder().addArguments('--allow-system-access');
+}
+
+async function startFirefox({ driverPath, browserPath }) {
+  const options = createFirefoxOptions();
+  if (browserPath) {
+    options.setBinary(browserPath);
+  }
+
+  const driver = await new Builder()
+    .forBrowser('firefox')
+    .setFirefoxOptions(options)
+    .setFirefoxService(new firefox.ServiceBuilder(driverPath).addArguments('--allow-system-access'))
+    .build();
+
+  // Selenium polls every 200ms by default, which adds up across the many short waits
+  const wait = driver.wait.bind(driver);
+  driver.wait = (condition, ms, message, interval = pollInterval) => (
+    wait(condition, ms, message, interval)
+  );
+
+  return driver;
+}
+
+async function waitForInstallDefaults(driver, optionsUrl) {
+  await openOptions(driver, optionsUrl);
+  await driver.wait(() => driver.executeAsyncScript(function hasDefaults() {
+    const done = arguments[arguments.length - 1];
+    browser.storage.local.get(['sites', 'extensionSettings', 'status'])
+      .then((storage) => done(Object.keys(storage).length === 3), () => done(false));
+  }), timeout, 'Timed out waiting for the extension to store its install defaults');
+}
+
+async function saveFailureArtifacts(driver, name) {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+
+  try {
+    await saveScreenshot(driver, `failure-${slug}.png`);
+    const diagnostics = [
+      `URL: ${await driver.getCurrentUrl()}`,
+      '',
+      await driver.findElement(By.css('body')).getText(),
+    ].join('\n');
+    await fs.writeFile(path.join(resultsPath, `failure-${slug}.txt`), diagnostics);
+  } catch (artifactError) {
+    console.error('Could not save Firefox failure artifacts:', artifactError);
+  }
+}
+
+async function runGroup({ name, run }, binaryPaths, targetUrl) {
+  const start = Date.now();
+  const elapsed = () => `${((Date.now() - start) / 1000).toFixed(2)}s`;
   let driver;
 
   try {
-    driver = await new Builder()
-      .forBrowser('firefox')
-      .setFirefoxOptions(options)
-      .setFirefoxService(service)
-      .build();
-
+    driver = await startFirefox(binaryPaths);
     const addonId = await driver.installAddon(extensionPath, true);
     const optionsUrl = await getExtensionUrl(driver, addonId, 'options.html');
     const popupUrl = await getExtensionUrl(driver, addonId, 'popup.html');
+    await waitForInstallDefaults(driver, optionsUrl);
 
-    await runStep('Options page settings & popup visibility', () => (
-      assertOptionsPage(driver, optionsUrl, popupUrl)
-    ));
-
-    await runStep('Custom pause durations in options & popup', () => (
-      assertCustomPauseDurations(driver, optionsUrl, popupUrl)
-    ));
-
-    await runStep('Popup on/off toggle, pause/unpause, auto-expiry, and wait countdown', () => (
-      assertPopupControlsAndPauseFlow(driver, optionsUrl, popupUrl, targetUrl)
-    ));
-
-    await runStep('Toolbar popup block/allow site, parent-block manage, and settings cog', () => (
-      assertToolbarPopupDomainActions(driver, addonId, optionsUrl, targetUrl)
-    ));
-
-    await runStep('Cross-tab live sync and delayed toolbar popup flows', () => (
-      assertCrossTabSyncAndDelayedToolbarFlows(driver, addonId, optionsUrl, targetUrl)
-    ));
-
-    await runStep('Subdomain blocking, legacy migration, and live tab updates', () => (
-      assertSubdomainBlocking(driver, optionsUrl, targetUrl)
-    ));
-
-    console.log('Firefox extension E2E suite passed.');
+    await run({
+      driver, addonId, optionsUrl, popupUrl, targetUrl,
+    });
+    console.log(`✓ ${name} (${elapsed()})`);
+    return true;
   } catch (error) {
+    console.error(`✗ ${name} (${elapsed()})`);
+    console.error(error);
     if (driver) {
-      try {
-        await saveScreenshot(driver, 'failure.png');
-        const diagnostics = [
-          `URL: ${await driver.getCurrentUrl()}`,
-          '',
-          await driver.findElement(By.css('body')).getText(),
-        ].join('\n');
-        await fs.writeFile(path.join(resultsPath, 'failure.txt'), diagnostics);
-      } catch (artifactError) {
-        console.error('Could not save Firefox failure artifacts:', artifactError);
-      }
+      await saveFailureArtifacts(driver, name);
     }
-    throw error;
+    return false;
   } finally {
     if (driver) {
       await driver.quit();
     }
+  }
+}
+
+async function main() {
+  await fs.rm(resultsPath, { recursive: true, force: true });
+
+  // Resolved once so parallel sessions do not race to download GeckoDriver
+  const binaryPaths = getBinaryPaths(createFirefoxOptions());
+  const { server, url: targetUrl } = await startTestServer();
+  const queue = [...groups];
+  let failures = 0;
+
+  async function runQueuedGroups() {
+    while (queue.length > 0) {
+      if (!(await runGroup(queue.shift(), binaryPaths, targetUrl))) {
+        failures += 1;
+      }
+    }
+  }
+
+  try {
+    await Promise.all(Array.from({ length: getConcurrency() }, runQueuedGroups));
+  } finally {
     await closeServer(server);
   }
+
+  if (failures > 0) {
+    throw new Error(`${failures} of ${groups.length} E2E groups failed.`);
+  }
+  console.log('Firefox extension E2E suite passed.');
 }
 
 main().catch((error) => {

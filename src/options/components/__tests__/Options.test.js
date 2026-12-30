@@ -121,6 +121,7 @@ test('turning blocker off waits before stopping and canceling does not increase 
 
   expect(renderer.root.findByType(WaitCountdown).props.label).toBe('Turning blocker off');
   expect(renderer.root.findByType(WaitCountdown).props.waitDuration).toBe(3000);
+  expect(renderer.root.findByType(WaitCountdown).props.requireFocus).toBe(true);
   expect(global.browser.runtime.sendMessage).not.toHaveBeenCalledWith(
     expect.objectContaining({ type: MessageTypes.UPDATE_EXTENSION_STATUS }),
   );

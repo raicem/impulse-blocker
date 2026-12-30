@@ -551,6 +551,7 @@ export default class Options extends React.Component {
                 onComplete={this.completePendingAction}
                 onCancel={this.cancelPendingAction}
                 cancelButtonClassName="button button--ghost"
+                requireFocus
               />
             </div>
           </div>
