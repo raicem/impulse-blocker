@@ -94,7 +94,14 @@ async function waitForText(driver, locator, text) {
 async function openOptions(driver, optionsUrl) {
   await driver.get(optionsUrl);
   await driver.wait(until.elementLocated(By.id('site')), timeout);
-  await waitForText(driver, By.css('.extension-status__title'), 'Blocker is');
+  await driver.wait(async () => {
+    try {
+      const text = await driver.findElement(By.css('.extension-status__title')).getText();
+      return text.includes('Blocker is') || text.includes('Paused');
+    } catch (error) {
+      return false;
+    }
+  }, timeout);
 }
 
 async function openPopup(driver, popupUrl) {

@@ -494,6 +494,7 @@ export default class Options extends React.Component {
         <main id="main" className="container" aria-hidden={pendingAction ? 'true' : undefined}>
           <ExtensionStatus
             status={this.state.extensionStatus}
+            pausedUntil={this.state.pausedUntil}
             onStatusUpdate={this.updateExtensionStatus}
           />
           <div className="blocklist">

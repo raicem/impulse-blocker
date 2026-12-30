@@ -2,6 +2,7 @@ import React from 'react';
 import PropTypes from 'prop-types';
 import ExtensionStatusTypes from '../../enums/extensionStatus';
 import SettingTypes from '../../enums/settings';
+import StatusIcon from '../../components/StatusIcon';
 
 const STATUS_LABELS = {
   [ExtensionStatusTypes.ON]: 'Blocker is on',
@@ -33,7 +34,7 @@ export default class ExtensionStatus extends React.Component {
       <div>
         <div className={`status-card${statusModifier}`}>
           <div className="status-card__info">
-            <span className="status-card__dot" aria-hidden="true" />
+            <StatusIcon status={extensionStatus} size={18} />
             <span className="status-card__title">{statusLabel}</span>
           </div>
           {this.showOnOfButtonSettingIsOn() && (

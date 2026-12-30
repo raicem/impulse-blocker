@@ -11,7 +11,7 @@
   --accent: #c5282c;
   --accent-hover: #a61f22;
   --status-on: #1f6f4a;
-  --status-off: #b82e2e;
+  --status-off: #5b5b66;
   --status-paused: #9a6700;
   --focus-ring: #0060df;
   --btn-ink-bg: #15141a;
@@ -38,7 +38,7 @@
   --accent: #e0484c;
   --accent-hover: #c9383c;
   --status-on: #1e7e4f;
-  --status-off: #c53030;
+  --status-off: #52515e;
   --status-paused: #d49b2a;
   --focus-ring: #45a1ff;
   --btn-ink-bg: #e6e6ec;
@@ -58,7 +58,7 @@
     --accent: #e0484c;
     --accent-hover: #c9383c;
     --status-on: #1e7e4f;
-    --status-off: #c53030;
+    --status-off: #52515e;
     --status-paused: #d49b2a;
     --focus-ring: #45a1ff;
     --btn-ink-bg: #e6e6ec;
@@ -151,30 +151,36 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 4px 0 4px 10px;
-  border-left: 3px solid var(--border-strong);
-}
-
-.status-card--on {
-  border-left-color: var(--status-on);
-}
-
-.status-card--off {
-  border-left-color: var(--status-off);
-}
-
-.status-card--paused {
-  border-left-color: var(--status-paused);
+  padding: 2px 0;
 }
 
 .status-card__info {
   display: flex;
   align-items: center;
+  gap: 8px;
   min-width: 0;
 }
 
-.status-card__dot {
-  display: none;
+.status-icon {
+  flex-shrink: 0;
+  display: block;
+}
+
+.status-icon--on {
+  color: var(--ink);
+}
+
+.status-icon--off {
+  color: var(--muted);
+  opacity: 0.6;
+}
+
+.status-icon--paused {
+  color: var(--status-paused);
+}
+
+.status-icon__track {
+  stroke: var(--border);
 }
 
 .status-card__title {
