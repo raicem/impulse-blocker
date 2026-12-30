@@ -67,7 +67,7 @@ function loadBackgroundWithStorage(initialStorage) {
   };
 }
 
-test('fresh install initializes sites, status, and default 1.6.0 settings with delay enabled', async () => {
+test('fresh install initializes sites, status, and default 2.0.0 settings with delay enabled', async () => {
   const storage = {};
   const { runOnInstalled } = loadBackgroundWithStorage(storage);
 
@@ -152,7 +152,7 @@ test('upgrading from pre-1.4.0 without holdToConfirmPause defaults delayBeforeSt
   ]);
 });
 
-test('already migrated 1.6.0 settings with custom pause durations are left untouched', async () => {
+test('already migrated 2.0.0 settings with custom pause durations are left untouched', async () => {
   const customSettings = [
     { key: SettingTypes.SHOW_ON_OFF_BUTTONS_IN_POPUP, value: SettingTypes.ON },
     { key: SettingTypes.SHOW_PAUSE_BUTTONS_IN_POPUP, value: SettingTypes.ON },
