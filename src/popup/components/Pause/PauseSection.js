@@ -39,6 +39,7 @@ export default class PauseSection extends React.Component {
     this.unpauseExtension = this.unpauseExtension.bind(this);
     this.calculateTimeRemaining = this.calculateTimeRemaining.bind(this);
     this.startCountdownTimer = this.startCountdownTimer.bind(this);
+    this.stopCountdownTimer = this.stopCountdownTimer.bind(this);
   }
 
   componentDidMount() {
@@ -49,16 +50,24 @@ export default class PauseSection extends React.Component {
   }
 
   componentWillUnmount() {
-    clearInterval(this.countdownTimer);
+    this.stopCountdownTimer();
   }
 
   componentDidUpdate(prevProps) {
-    if (
-      this.props.extensionStatus === ExtensionStatusTypes.PAUSED
-      && prevProps.extensionStatus !== this.props.extensionStatus
-    ) {
-      this.calculateTimeRemaining();
-      this.startCountdownTimer();
+    if (this.props.extensionStatus === ExtensionStatusTypes.PAUSED) {
+      if (
+        prevProps.extensionStatus !== ExtensionStatusTypes.PAUSED
+        || prevProps.pausedUntil !== this.props.pausedUntil
+      ) {
+        this.calculateTimeRemaining();
+        this.startCountdownTimer();
+      }
+      return;
+    }
+
+    if (prevProps.extensionStatus === ExtensionStatusTypes.PAUSED) {
+      this.stopCountdownTimer();
+      this.setState({ secondsToExpire: 0 });
     }
   }
 
@@ -85,27 +94,36 @@ export default class PauseSection extends React.Component {
         type: MessageTypes.UNPAUSE_BLOCKER,
       })
       .then(() => {
-        clearInterval(this.countdownTimer);
+        this.stopCountdownTimer();
         this.props.onChange();
         this.setState({ secondsToExpire: 0 });
       });
   }
 
   calculateTimeRemaining() {
-    const currentDatetime = dayjs();
-    const expiresAt = dayjs(this.props.pausedUntil);
+    const msRemaining = this.props.pausedUntil
+      ? dayjs(this.props.pausedUntil).diff(dayjs())
+      : 0;
+    const secondsToExpire = Number.isFinite(msRemaining) && msRemaining > 0
+      ? Math.ceil(msRemaining / 1000)
+      : 0;
 
-    const secondsToExpire = expiresAt.diff(currentDatetime, 'second');
+    this.setState({ secondsToExpire });
 
     if (secondsToExpire <= 0) {
-      clearInterval(this.countdownTimer);
       this.props.onChange();
     }
-    this.setState({ secondsToExpire });
+  }
+
+  stopCountdownTimer() {
+    if (this.countdownTimer !== null) {
+      clearInterval(this.countdownTimer);
+      this.countdownTimer = null;
+    }
   }
 
   startCountdownTimer() {
-    clearInterval(this.countdownTimer);
+    this.stopCountdownTimer();
     this.countdownTimer = setInterval(
       () => this.calculateTimeRemaining(),
       1000,

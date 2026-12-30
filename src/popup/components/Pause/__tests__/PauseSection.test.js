@@ -1,5 +1,5 @@
 import React from 'react';
-import TestRenderer from 'react-test-renderer';
+import TestRenderer, { act } from 'react-test-renderer';
 
 import ExtensionStatusTypes from '../../../../enums/extensionStatus';
 import SettingTypes from '../../../../enums/settings';
@@ -119,6 +119,94 @@ test('remainingTime formats sub-hour, exact hour, and multi-hour durations accur
 
   instance.setState({ secondsToExpire: 14 * 60 * 60 + 5 * 60 + 9 });
   expect(instance.remainingTime()).toBe('14:05:09');
+
+  renderer.unmount();
+});
+
+test('leaving PAUSED via status prop change clears the countdown timer', () => {
+  jest.setSystemTime(new Date('2026-08-31T12:00:00.000Z'));
+  const onChange = jest.fn();
+  const pausedUntil = '2026-08-31T12:05:00.000Z';
+
+  const renderer = TestRenderer.create(
+    <PauseSection
+      extensionStatus={ExtensionStatusTypes.PAUSED}
+      pausedUntil={pausedUntil}
+      extensionSettings={[]}
+      onChange={onChange}
+    />,
+  );
+
+  expect(jest.getTimerCount()).toBe(1);
+
+  act(() => {
+    renderer.update(
+      <PauseSection
+        extensionStatus={ExtensionStatusTypes.OFF}
+        pausedUntil={pausedUntil}
+        extensionSettings={[]}
+        onChange={onChange}
+      />,
+    );
+  });
+
+  expect(jest.getTimerCount()).toBe(0);
+
+  // Advancing past the old pausedUntil must not trigger stale ticks or onChange calls.
+  act(() => {
+    jest.advanceTimersByTime(10 * 60 * 1000);
+  });
+  expect(onChange).not.toHaveBeenCalled();
+
+  renderer.unmount();
+});
+
+test('countdown does not expire early on sub-second remainder and retries until status leaves PAUSED', () => {
+  jest.setSystemTime(new Date('2026-08-31T12:00:00.000Z'));
+  const onChange = jest.fn();
+  const pausedUntil = '2026-08-31T12:00:01.400Z';
+
+  const renderer = TestRenderer.create(
+    <PauseSection
+      extensionStatus={ExtensionStatusTypes.PAUSED}
+      pausedUntil={pausedUntil}
+      extensionSettings={[]}
+      onChange={onChange}
+    />,
+  );
+
+  // At t=1.0s there is still 400ms remaining: should show 00:01 and not call onChange yet.
+  act(() => {
+    jest.advanceTimersByTime(1000);
+  });
+  expect(renderer.root.findByType('button').children.join('')).toBe('Cancel pause · 00:01');
+  expect(onChange).not.toHaveBeenCalled();
+
+  // At t=2.0s pause has expired; onChange is called, and if status is still PAUSED
+  // (e.g. background unpause hasn't completed yet), the timer keeps polling.
+  act(() => {
+    jest.advanceTimersByTime(1000);
+  });
+  expect(onChange).toHaveBeenCalledTimes(1);
+  expect(jest.getTimerCount()).toBe(1);
+
+  act(() => {
+    jest.advanceTimersByTime(1000);
+  });
+  expect(onChange).toHaveBeenCalledTimes(2);
+
+  // Once parent updates status to ON, timer is cleared.
+  act(() => {
+    renderer.update(
+      <PauseSection
+        extensionStatus={ExtensionStatusTypes.ON}
+        pausedUntil={pausedUntil}
+        extensionSettings={[]}
+        onChange={onChange}
+      />,
+    );
+  });
+  expect(jest.getTimerCount()).toBe(0);
 
   renderer.unmount();
 });
