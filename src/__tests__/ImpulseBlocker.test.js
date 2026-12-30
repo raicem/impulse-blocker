@@ -468,6 +468,59 @@ test('it rejects non-http urls before adding them to the block list', () => {
   });
 });
 
+test.each([
+  ['*.localhost', 'localhost'],
+  ['*.reddit.com', 'reddit.com'],
+  ['https://*.reddit.com/r/all', 'reddit.com'],
+  ['*.www.reddit.com', 'reddit.com'],
+])('it strips a leading wildcard from %s to %s', async (input, expected) => {
+  storageHandler.getBlockedWebsites = jest.fn().mockResolvedValue({ sites: [] });
+  storageHandler.setBlockedWebsites = jest.fn().mockResolvedValue();
+
+  const blocker = new ImpulseBlocker(storageHandler);
+
+  expect(await blocker.addToBlockList(input)).toBe(expected);
+  expect(storageHandler.setBlockedWebsites).toHaveBeenCalledWith([
+    expect.objectContaining({ domain: expected }),
+  ]);
+});
+
+test.each([
+  '*',
+  '*.',
+  '*.*.reddit.com',
+  'reddit.*',
+  'sub.*.reddit.com',
+  'www.*.com',
+])('it rejects unsupported wildcard domain %s', async (input) => {
+  storageHandler.getBlockedWebsites = jest.fn();
+  storageHandler.setBlockedWebsites = jest.fn();
+
+  const blocker = new ImpulseBlocker(storageHandler);
+
+  await expect(blocker.addToBlockList(input)).rejects.toThrow();
+  expect(storageHandler.getBlockedWebsites).not.toHaveBeenCalled();
+  expect(storageHandler.setBlockedWebsites).not.toHaveBeenCalled();
+});
+
+test('attachWebRequestListener normalizes legacy leading-wildcard domains and skips invalid wildcards', async () => {
+  storageHandler.getBlockedWebsites = jest.fn().mockResolvedValue({
+    sites: [
+      Website.create('*.reddit.com'),
+      Website.create('reddit.*'),
+    ],
+  });
+
+  const blocker = new ImpulseBlocker(storageHandler);
+  await blocker.attachWebRequestListener();
+
+  expect(global.browser.webRequest.onBeforeRequest.addListener).toHaveBeenCalledTimes(1);
+  expect(global.browser.webRequest.onBeforeRequest.addListener.mock.calls[0][1]).toStrictEqual({
+    urls: ['*://*.reddit.com/*'],
+    types: ['main_frame'],
+  });
+});
+
 test('it can remove websites from the block list', () => {
   const exampleCom = Website.create('example.com');
   const testCom = Website.create('test.com');
@@ -666,4 +719,100 @@ test('incrementTodaysBypassAttemptCount resets the count when the stored date is
     expect(nextCount).toBe(1);
     expect(storageHandler.setBypassAttemptCount).toHaveBeenCalledWith(1, dayjs().format('YYYY-MM-DD'));
   });
+});
+
+test('overlapping pauses do not leave an orphaned timer after stopping', async () => {
+  jest.useFakeTimers();
+
+  let resolveFirstStatus;
+  let statusCallCount = 0;
+  storageHandler.setStatus = jest.fn(() => {
+    statusCallCount += 1;
+    if (statusCallCount === 1) {
+      return new Promise((resolve) => {
+        resolveFirstStatus = resolve;
+      });
+    }
+    return Promise.resolve(true);
+  });
+  storageHandler.setPausedUntil = jest.fn().mockResolvedValue(true);
+
+  const blocker = new ImpulseBlocker(storageHandler);
+  const startSpy = jest.spyOn(blocker, 'start').mockResolvedValue();
+
+  const firstPause = blocker.pause(10);
+  const secondPause = blocker.pause(20);
+  const stopCall = blocker.stop();
+
+  while (!resolveFirstStatus) {
+    // eslint-disable-next-line no-await-in-loop
+    await Promise.resolve();
+  }
+  resolveFirstStatus(true);
+  await Promise.all([firstPause, secondPause, stopCall]);
+
+  jest.advanceTimersByTime(30 * 1000);
+  expect(startSpy).not.toHaveBeenCalled();
+
+  jest.useRealTimers();
+});
+
+test('overlapping start and stop calls leave blocking disabled when stop is last', async () => {
+  let resolveSites;
+  const events = [];
+
+  storageHandler.setStatus = jest.fn().mockResolvedValue(true);
+  storageHandler.getBlockedWebsites = jest.fn()
+    .mockImplementationOnce(() => new Promise((resolve) => {
+      resolveSites = resolve;
+    }))
+    .mockResolvedValue({ sites: [Website.create('example.com')] });
+  global.browser.webRequest.onBeforeRequest.addListener.mockImplementation(() => {
+    events.push('add');
+  });
+  global.browser.webRequest.onBeforeRequest.removeListener.mockImplementation(() => {
+    events.push('remove');
+  });
+
+  try {
+    const blocker = new ImpulseBlocker(storageHandler);
+
+    const startCall = blocker.start();
+    const stopCall = blocker.stop();
+
+    while (!resolveSites) {
+      // eslint-disable-next-line no-await-in-loop
+      await Promise.resolve();
+    }
+    resolveSites({ sites: [Website.create('example.com')] });
+
+    await Promise.all([startCall, stopCall]);
+
+    expect(events[events.length - 1]).toBe('remove');
+    expect(storageHandler.setStatus.mock.calls).toEqual([
+      [extensionStatus.ON],
+      [extensionStatus.OFF],
+    ]);
+  } finally {
+    global.browser.webRequest.onBeforeRequest.addListener.mockReset();
+    global.browser.webRequest.onBeforeRequest.removeListener.mockReset();
+  }
+});
+
+test('overlapping addToBlockList calls persist all sites and handle missing initial sites', async () => {
+  let storedSites;
+  storageHandler.getBlockedWebsites = jest.fn(async () => ({ sites: storedSites }));
+  storageHandler.setBlockedWebsites = jest.fn(async (nextSites) => {
+    storedSites = nextSites;
+  });
+
+  const blocker = new ImpulseBlocker(storageHandler);
+
+  await Promise.all([
+    blocker.addToBlockList('a.com'),
+    blocker.addToBlockList('b.com'),
+    blocker.addToBlockList('c.com'),
+  ]);
+
+  expect(storedSites.map((site) => site.domain)).toEqual(['a.com', 'b.com', 'c.com']);
 });

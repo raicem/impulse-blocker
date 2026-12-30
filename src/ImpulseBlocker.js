@@ -14,8 +14,10 @@ class ImpulseBlocker {
   constructor(storageHandler) {
     this.storageHandler = storageHandler;
     this.pauseTimer = null;
+    this.operationQueue = Promise.resolve();
 
     this.boot = this.boot.bind(this);
+    this.enqueueOperation = this.enqueueOperation.bind(this);
     this.onStorageUpdated = this.onStorageUpdated.bind(this);
     this.getState = this.getState.bind(this);
     this.updateStatus = this.updateStatus.bind(this);
@@ -43,10 +45,18 @@ class ImpulseBlocker {
       throw new Error(`Unsupported domain protocol: ${url.protocol}`);
     }
 
-    const hostname = url.hostname.replace(/^www\./i, "").replace(/\.$/, "").toLowerCase();
+    const hostname = url.hostname
+      .replace(/^\*\./, "")
+      .replace(/^www\./i, "")
+      .replace(/\.$/, "")
+      .toLowerCase();
 
     if (!hostname) {
       throw new Error("Domain cannot be empty");
+    }
+
+    if (hostname.includes("*")) {
+      throw new Error(`Unsupported wildcard domain: ${domain}`);
     }
 
     return hostname;
@@ -65,6 +75,12 @@ class ImpulseBlocker {
       clearTimeout(this.pauseTimer);
       this.pauseTimer = null;
     }
+  }
+
+  enqueueOperation(operation) {
+    const result = this.operationQueue.then(() => operation());
+    this.operationQueue = result.catch(() => {});
+    return result;
   }
 
   boot() {
@@ -134,39 +150,43 @@ class ImpulseBlocker {
       return Promise.resolve("No need for action");
     }
 
-    return this.storageHandler.getStatus().then(({ status }) => {
+    return this.enqueueOperation(() => this.storageHandler.getStatus().then(({ status }) => {
       if (status === extensionStatus.ON) {
         return this.attachWebRequestListener();
       }
 
-      return Promise.resolve("No need for action");
+      return "No need for action";
+    }));
+  }
+
+  stop(setStatus = true) {
+    return this.enqueueOperation(async () => {
+      this.clearPauseTimer();
+
+      if (setStatus) {
+        await this.storageHandler.setStatus(extensionStatus.OFF);
+      }
+
+      await browser.webRequest.onBeforeRequest.removeListener(
+        redirectToBlockedPage,
+      );
+      await PopupIcon.off();
+      await this.enableBlockedTabs();
     });
   }
 
-  async stop(setStatus = true) {
-    this.clearPauseTimer();
+  start(setStatus = true) {
+    return this.enqueueOperation(async () => {
+      this.clearPauseTimer();
 
-    if (setStatus) {
-      await this.storageHandler.setStatus(extensionStatus.OFF);
-    }
+      if (setStatus) {
+        await this.storageHandler.setStatus(extensionStatus.ON);
+      }
 
-    await browser.webRequest.onBeforeRequest.removeListener(
-      redirectToBlockedPage,
-    );
-    await PopupIcon.off();
-    await this.enableBlockedTabs();
-  }
-
-  async start(setStatus = true) {
-    this.clearPauseTimer();
-
-    if (setStatus) {
-      await this.storageHandler.setStatus(extensionStatus.ON);
-    }
-
-    await this.attachWebRequestListener();
-    await PopupIcon.on();
-    await this.refreshBlockedTabs();
+      await this.attachWebRequestListener();
+      await PopupIcon.on();
+      await this.refreshBlockedTabs();
+    });
   }
 
   // Refreshes all tabs which are in the block list
@@ -220,24 +240,27 @@ class ImpulseBlocker {
     }));
   }
 
-  async pause(duration = 60 * 5, setStatus = true) {
-    this.clearPauseTimer();
-    browser.webRequest.onBeforeRequest.removeListener(redirectToBlockedPage);
+  pause(duration = 60 * 5, setStatus = true) {
+    return this.enqueueOperation(async () => {
+      this.clearPauseTimer();
+      browser.webRequest.onBeforeRequest.removeListener(redirectToBlockedPage);
 
-    const pausedUntil = dayjs().add(duration, "seconds");
+      const pausedUntil = dayjs().add(duration, "seconds");
 
-    if (setStatus) {
-      await this.storageHandler.setStatus(extensionStatus.PAUSED);
-    }
+      if (setStatus) {
+        await this.storageHandler.setStatus(extensionStatus.PAUSED);
+      }
 
-    await this.storageHandler.setPausedUntil(pausedUntil);
-    await PopupIcon.off();
-    await this.enableBlockedTabs();
+      await this.storageHandler.setPausedUntil(pausedUntil);
+      await PopupIcon.off();
+      await this.enableBlockedTabs();
 
-    this.pauseTimer = setTimeout(() => {
-      this.pauseTimer = null;
-      this.start();
-    }, 1000 * duration);
+      this.clearPauseTimer();
+      this.pauseTimer = setTimeout(() => {
+        this.pauseTimer = null;
+        this.start();
+      }, 1000 * duration);
+    });
   }
 
   getTodaysBypassAttemptCount() {
@@ -255,16 +278,18 @@ class ImpulseBlocker {
   }
 
   incrementTodaysBypassAttemptCount() {
-    const today = dayjs().format("YYYY-MM-DD");
+    return this.enqueueOperation(() => {
+      const today = dayjs().format("YYYY-MM-DD");
 
-    return this.storageHandler.getBypassAttemptCount().then((storage) => {
-      const { bypassAttemptCount, bypassAttemptCountDate } = storage;
-      const countToday = bypassAttemptCountDate === today ? bypassAttemptCount || 0 : 0;
-      const nextCount = countToday + 1;
+      return this.storageHandler.getBypassAttemptCount().then((storage) => {
+        const { bypassAttemptCount, bypassAttemptCountDate } = storage;
+        const countToday = bypassAttemptCountDate === today ? bypassAttemptCount || 0 : 0;
+        const nextCount = countToday + 1;
 
-      return this.storageHandler
-        .setBypassAttemptCount(nextCount, today)
-        .then(() => nextCount);
+        return this.storageHandler
+          .setBypassAttemptCount(nextCount, today)
+          .then(() => nextCount);
+      });
     });
   }
 
@@ -310,26 +335,35 @@ class ImpulseBlocker {
     });
   }
 
-  async updateSubdomainBlocking(domain, includeSubdomains) {
+  updateSubdomainBlocking(domain, includeSubdomains) {
     if (typeof includeSubdomains !== 'boolean') {
-      throw new Error('Include subdomains must be a boolean');
+      return Promise.reject(new Error('Include subdomains must be a boolean'));
     }
-    const normalizedDomain = ImpulseBlocker.normalizeDomain(domain);
-    const { sites } = await this.storageHandler.getBlockedWebsites();
-    const updatedSites = sites.map((site) => (
-      ImpulseBlocker.normalizeStoredDomain(site.domain) === normalizedDomain
-        ? { ...site, includeSubdomains }
-        : site
-    ));
-    await this.storageHandler.setBlockedWebsites(updatedSites);
 
-    const { status } = await this.storageHandler.getStatus();
-    if (status === extensionStatus.ON) {
-      await this.attachWebRequestListener();
-      await this.enableBlockedTabs(true);
-      await this.refreshBlockedTabs();
+    let normalizedDomain;
+    try {
+      normalizedDomain = ImpulseBlocker.normalizeDomain(domain);
+    } catch (e) {
+      return Promise.reject(e);
     }
-    return this.getBlockedSites();
+
+    return this.enqueueOperation(async () => {
+      const { sites = [] } = await this.storageHandler.getBlockedWebsites();
+      const updatedSites = sites.map((site) => (
+        ImpulseBlocker.normalizeStoredDomain(site.domain) === normalizedDomain
+          ? { ...site, includeSubdomains }
+          : site
+      ));
+      await this.storageHandler.setBlockedWebsites(updatedSites);
+
+      const { status } = await this.storageHandler.getStatus();
+      if (status === extensionStatus.ON) {
+        await this.attachWebRequestListener();
+        await this.enableBlockedTabs(true);
+        await this.refreshBlockedTabs();
+      }
+      return this.getBlockedSites();
+    });
   }
 
   getState() {
@@ -369,20 +403,22 @@ class ImpulseBlocker {
       return Promise.reject(e);
     }
 
-    return this.storageHandler.getBlockedWebsites().then(({ sites }) => {
-      const alreadyBlocked = sites.some((site) => (
-        ImpulseBlocker.normalizeStoredDomain(site.domain) === domainToBlock
-      ));
-      if (alreadyBlocked) {
-        return domainToBlock;
-      }
+    return this.enqueueOperation(() => this.storageHandler
+      .getBlockedWebsites()
+      .then(({ sites = [] }) => {
+        const alreadyBlocked = sites.some((site) => (
+          ImpulseBlocker.normalizeStoredDomain(site.domain) === domainToBlock
+        ));
+        if (alreadyBlocked) {
+          return domainToBlock;
+        }
 
-      const updatedWebsites = [...sites, Website.create(domainToBlock)];
+        const updatedWebsites = [...sites, Website.create(domainToBlock)];
 
-      return this.storageHandler
-        .setBlockedWebsites(updatedWebsites)
-        .then(() => domainToBlock);
-    });
+        return this.storageHandler
+          .setBlockedWebsites(updatedWebsites)
+          .then(() => domainToBlock);
+      }));
   }
 
   removeFromBlockList(domain) {
@@ -394,24 +430,26 @@ class ImpulseBlocker {
       // Malformed entries saved by older versions must still be removable.
     }
 
-    return this.storageHandler.getBlockedWebsites().then((storage) => {
-      const updatedWebsites = storage.sites.filter((website) => {
-        let normalizedStoredDomain = null;
+    return this.enqueueOperation(() => this.storageHandler
+      .getBlockedWebsites()
+      .then(({ sites = [] }) => {
+        const updatedWebsites = sites.filter((website) => {
+          let normalizedStoredDomain = null;
 
-        try {
-          normalizedStoredDomain = ImpulseBlocker.normalizeDomain(website.domain);
-        } catch (e) {
-          return website.domain !== domain;
-        }
+          try {
+            normalizedStoredDomain = ImpulseBlocker.normalizeDomain(website.domain);
+          } catch (e) {
+            return website.domain !== domain;
+          }
 
-        return (
-          normalizedDomainToRemove === null
-          || normalizedStoredDomain !== normalizedDomainToRemove
-        );
-      });
+          return (
+            normalizedDomainToRemove === null
+            || normalizedStoredDomain !== normalizedDomainToRemove
+          );
+        });
 
-      return this.storageHandler.setBlockedWebsites(updatedWebsites);
-    });
+        return this.storageHandler.setBlockedWebsites(updatedWebsites);
+      }));
   }
 
   updateSetting(key, value) {

@@ -29,6 +29,9 @@ export default class Options extends React.Component {
     this.dailyStatusTimer = null;
     this.mounted = false;
     this.pendingSettingsUpdates = 0;
+    this.pendingActionId = 0;
+    this.previouslyFocusedElement = null;
+    this.waitModalRef = React.createRef();
 
     this.handleSubmit = this.handleSubmit.bind(this);
     this.handleChange = this.handleChange.bind(this);
@@ -40,6 +43,7 @@ export default class Options extends React.Component {
     this.handleSettingChange = this.handleSettingChange.bind(this);
     this.completePendingAction = this.completePendingAction.bind(this);
     this.cancelPendingAction = this.cancelPendingAction.bind(this);
+    this.handleModalKeyDown = this.handleModalKeyDown.bind(this);
     this.refreshStatus = this.refreshStatus.bind(this);
     this.refreshBlockedSites = this.refreshBlockedSites.bind(this);
     this.handleStorageChanged = this.handleStorageChanged.bind(this);
@@ -63,9 +67,33 @@ export default class Options extends React.Component {
     }
   }
 
+  componentDidUpdate(prevProps, prevState) {
+    if (typeof document === 'undefined') {
+      return;
+    }
+
+    if (!prevState.pendingAction && this.state.pendingAction) {
+      document.addEventListener('keydown', this.handleModalKeyDown);
+    } else if (prevState.pendingAction && !this.state.pendingAction) {
+      document.removeEventListener('keydown', this.handleModalKeyDown);
+      if (
+        this.previouslyFocusedElement
+        && this.previouslyFocusedElement.isConnected !== false
+        && typeof this.previouslyFocusedElement.focus === 'function'
+      ) {
+        this.previouslyFocusedElement.focus();
+      }
+      this.previouslyFocusedElement = null;
+    }
+  }
+
   componentWillUnmount() {
     this.mounted = false;
     clearTimeout(this.dailyStatusTimer);
+
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('keydown', this.handleModalKeyDown);
+    }
 
     if (browser.storage && browser.storage.onChanged) {
       browser.storage.onChanged.removeListener(this.handleStorageChanged);
@@ -144,6 +172,10 @@ export default class Options extends React.Component {
 
   handleSubmit(e) {
     e.preventDefault();
+    if (this.state.pendingAction) {
+      return;
+    }
+    this.setState({ error: '' });
     browser.runtime
       .sendMessage({
         type: MessageTypes.START_BLOCKING_DOMAIN,
@@ -154,6 +186,12 @@ export default class Options extends React.Component {
         this.setState({
           blockedSites: sites,
           value: '',
+          error: '',
+        });
+      })
+      .catch(() => {
+        this.setState({
+          error: 'Please enter a valid domain (e.g. instagram.com).',
         });
       });
   }
@@ -176,17 +214,68 @@ export default class Options extends React.Component {
   }
 
   runOrDelay(label, execute) {
+    if (this.state.pendingAction) {
+      return null;
+    }
+
     if (!this.shouldDelay()) {
       return execute();
     }
 
     const waitDuration = getWaitDurationMs(this.state.bypassAttemptCount);
+    this.previouslyFocusedElement = typeof document !== 'undefined'
+      ? document.activeElement
+      : null;
+    this.pendingActionId += 1;
 
     this.setState({
-      pendingAction: { label, waitDuration, execute },
+      pendingAction: {
+        id: this.pendingActionId,
+        label,
+        waitDuration,
+        execute,
+      },
     });
 
     return null;
+  }
+
+  handleModalKeyDown(event) {
+    if (!this.state.pendingAction) {
+      return;
+    }
+
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.cancelPendingAction();
+      return;
+    }
+
+    if (event.key === 'Tab') {
+      const modal = this.waitModalRef.current;
+      const focusable = modal
+        ? Array.from(modal.querySelectorAll(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ))
+        : [];
+
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = typeof document !== 'undefined' ? document.activeElement : null;
+
+      if (event.shiftKey && (active === first || !modal.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || !modal.contains(active))) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
   }
 
   completePendingAction() {
@@ -268,6 +357,10 @@ export default class Options extends React.Component {
   }
 
   updateSubdomainBlocking(domain, includeSubdomains) {
+    if (this.state.pendingAction) {
+      return null;
+    }
+
     if (!includeSubdomains) {
       return this.runOrDelay(
         `Allowing subdomains of ${domain}`,
@@ -294,6 +387,10 @@ export default class Options extends React.Component {
   }
 
   updateExtensionStatus(extensionStatus) {
+    if (this.state.pendingAction) {
+      return null;
+    }
+
     if (extensionStatus === ExtensionStatusTypes.OFF) {
       return this.runOrDelay(
         'Turning blocker off',
@@ -339,6 +436,10 @@ export default class Options extends React.Component {
   }
 
   handleSettingChange(key, value) {
+    if (this.state.pendingAction) {
+      return null;
+    }
+
     if (key === SettingTypes.DELAY_BEFORE_STOPPING && value === SettingTypes.OFF) {
       return this.runOrDelay(
         'Disabling wait before stopping',
@@ -355,10 +456,10 @@ export default class Options extends React.Component {
 
     return (
       <div>
-        <a className="skip-link" href="#main">
+        <a className="skip-link" href="#main" aria-hidden={pendingAction ? 'true' : undefined}>
           Skip to content
         </a>
-        <header className="header">
+        <header className="header" aria-hidden={pendingAction ? 'true' : undefined}>
           <div className="header__inner">
             <div className="header__top">
               <h1 className="header__title">Impulse Blocker</h1>
@@ -384,7 +485,7 @@ export default class Options extends React.Component {
             </div>
           </div>
         </header>
-        <main id="main" className="container">
+        <main id="main" className="container" aria-hidden={pendingAction ? 'true' : undefined}>
           <ExtensionStatus
             status={this.state.extensionStatus}
             onStatusUpdate={this.updateExtensionStatus}
@@ -403,14 +504,14 @@ export default class Options extends React.Component {
                 value={this.state.value}
                 onChange={this.handleChange}
                 placeholder="Add a site (e.g. instagram.com)"
-                disabled={this.state.savingDomain !== null}
+                disabled={this.state.savingDomain !== null || pendingAction !== null}
                 required
               />
               <input
                 type="submit"
                 className="button button--red"
                 value="Block"
-                disabled={this.state.savingDomain !== null}
+                disabled={this.state.savingDomain !== null || pendingAction !== null}
               />
             </form>
             <hr />
@@ -435,8 +536,9 @@ export default class Options extends React.Component {
         </main>
         {pendingAction && (
           <div className="wait-modal-backdrop" role="dialog" aria-modal="true">
-            <div className="wait-modal">
+            <div className="wait-modal" ref={this.waitModalRef}>
               <WaitCountdown
+                key={pendingAction.id}
                 label={pendingAction.label}
                 waitDuration={pendingAction.waitDuration}
                 onComplete={this.completePendingAction}

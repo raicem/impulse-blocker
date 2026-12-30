@@ -74,3 +74,20 @@ test('it does not call onComplete after unmounting early', () => {
   });
   expect(onComplete).not.toHaveBeenCalled();
 });
+
+test('it moves focus to the cancel button on mount', () => {
+  const focus = jest.fn();
+  const renderer = TestRenderer.create(
+    <WaitCountdown
+      label="Pausing for 5 Minutes"
+      onComplete={jest.fn()}
+      onCancel={jest.fn()}
+    />,
+    {
+      createNodeMock: (element) => (element.type === 'button' ? { focus } : null),
+    },
+  );
+
+  expect(focus).toHaveBeenCalledTimes(1);
+  renderer.unmount();
+});

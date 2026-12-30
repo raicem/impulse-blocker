@@ -451,3 +451,176 @@ test('rapid pause duration removals do not restore previously removed chips whil
 
   renderer.unmount();
 });
+
+test('ignores new actions while a wait countdown is pending and uses a fresh key per countdown', async () => {
+  const renderer = await renderOptions({
+    sites: [{ domain: 'example.com', includeSubdomains: true }],
+    bypassAttemptCount: 2,
+  });
+
+  const deleteButton = renderer.root.findAllByType('button')
+    .find((btn) => btn.children.join('') === 'Delete');
+  const turnOffButton = renderer.root.findAllByType('button')
+    .find((btn) => btn.children.join('') === 'Turn blocker off');
+  const onOffCheckbox = renderer.root.findByProps({ id: 'onOffButton' });
+  const addForm = renderer.root.findByProps({ className: 'blocklist__form' });
+
+  await act(async () => {
+    deleteButton.props.onClick();
+  });
+
+  const firstCountdown = renderer.root.findByType(WaitCountdown);
+  expect(firstCountdown.props.label).toBe('Removing example.com');
+  expect(firstCountdown.props.waitDuration).toBe(10000);
+  const firstKey = firstCountdown.instance.props.label;
+  expect(firstKey).toBe('Removing example.com');
+
+  await act(async () => {
+    jest.advanceTimersByTime(3000);
+  });
+
+  // Triggering other actions while the modal is open must be ignored.
+  await act(async () => {
+    turnOffButton.props.onClick();
+    onOffCheckbox.props.onChange({ preventDefault: jest.fn() });
+    addForm.props.onSubmit({ preventDefault: jest.fn() });
+  });
+
+  expect(renderer.root.findByType(WaitCountdown).props.label).toBe('Removing example.com');
+  expect(global.browser.runtime.sendMessage).not.toHaveBeenCalledWith(
+    expect.objectContaining({ type: MessageTypes.UPDATE_EXTENSION_STATUS }),
+  );
+  expect(global.browser.runtime.sendMessage).not.toHaveBeenCalledWith(
+    expect.objectContaining({ type: MessageTypes.UPDATE_EXTENSION_SETTING }),
+  );
+  expect(global.browser.runtime.sendMessage).not.toHaveBeenCalledWith(
+    expect.objectContaining({ type: MessageTypes.START_BLOCKING_DOMAIN }),
+  );
+
+  // Cancel and start another action: it gets a fresh WaitCountdown instance starting at full duration.
+  const firstInstance = renderer.root.findByType(WaitCountdown).instance;
+  await act(async () => {
+    renderer.root.findByType(WaitCountdown).findByType('button').props.onClick();
+  });
+
+  await act(async () => {
+    turnOffButton.props.onClick();
+  });
+
+  const secondCountdown = renderer.root.findByType(WaitCountdown);
+  expect(secondCountdown.props.label).toBe('Turning blocker off');
+  expect(secondCountdown.instance).not.toBe(firstInstance);
+  expect(secondCountdown.findByProps({ className: 'wait-section__label' }).children.join(''))
+    .toBe('Turning blocker off in 10s...');
+
+  renderer.unmount();
+});
+
+test('wait modal moves focus to cancel button, handles Escape/Tab, and restores focus on close', async () => {
+  const cancelFocus = jest.fn();
+  const triggerFocus = jest.fn();
+  const listeners = {};
+  const previousDocument = global.document;
+
+  const mockCancelButton = { focus: cancelFocus };
+  const mockTrigger = { focus: triggerFocus, isConnected: true };
+  const mockModal = {
+    querySelectorAll: jest.fn(() => [mockCancelButton]),
+    contains: jest.fn((el) => el === mockCancelButton),
+  };
+
+  global.document = {
+    documentElement: { dataset: {} },
+    activeElement: mockTrigger,
+    addEventListener: jest.fn((type, handler) => {
+      listeners[type] = handler;
+    }),
+    removeEventListener: jest.fn((type, handler) => {
+      if (listeners[type] === handler) {
+        delete listeners[type];
+      }
+    }),
+  };
+
+  try {
+    global.browser.runtime.sendMessage.mockImplementation(createMessageHandler());
+    let renderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<Options />, {
+        createNodeMock: (element) => {
+          if (element.type === 'div' && element.props.className === 'wait-modal') {
+            return mockModal;
+          }
+          if (element.type === 'button' && element.props.children === 'Cancel') {
+            return mockCancelButton;
+          }
+          return null;
+        },
+      });
+    });
+
+    const turnOffButton = renderer.root.findAllByType('button')
+      .find((btn) => btn.children.join('') === 'Turn blocker off');
+
+    await act(async () => {
+      turnOffButton.props.onClick();
+    });
+
+    expect(cancelFocus).toHaveBeenCalledTimes(1);
+    expect(listeners.keydown).toBeDefined();
+
+    // Tab stays trapped on the Cancel button.
+    global.document.activeElement = mockCancelButton;
+    const tabEvent = { key: 'Tab', shiftKey: false, preventDefault: jest.fn() };
+    await act(async () => {
+      listeners.keydown(tabEvent);
+    });
+    expect(tabEvent.preventDefault).toHaveBeenCalledTimes(1);
+    expect(cancelFocus).toHaveBeenCalledTimes(2);
+
+    // Escape cancels the pending action and restores focus to the trigger.
+    const escapeEvent = { key: 'Escape', preventDefault: jest.fn() };
+    await act(async () => {
+      listeners.keydown(escapeEvent);
+    });
+    expect(escapeEvent.preventDefault).toHaveBeenCalledTimes(1);
+    expect(renderer.root.findAllByType(WaitCountdown).length).toBe(0);
+    expect(triggerFocus).toHaveBeenCalledTimes(1);
+    expect(listeners.keydown).toBeUndefined();
+
+    renderer.unmount();
+  } finally {
+    global.document = previousDocument;
+  }
+});
+
+test('shows an error alert when adding an invalid domain is rejected', async () => {
+  const baseHandler = createMessageHandler();
+  global.browser.runtime.sendMessage.mockImplementation((message) => {
+    if (message.type === MessageTypes.START_BLOCKING_DOMAIN) {
+      return Promise.reject(new Error('Unsupported wildcard domain'));
+    }
+    return baseHandler(message);
+  });
+
+  let renderer;
+  await act(async () => {
+    renderer = TestRenderer.create(<Options />);
+  });
+
+  const input = renderer.root.findByProps({ id: 'site' });
+  const form = renderer.root.findByProps({ className: 'blocklist__form' });
+
+  await act(async () => {
+    input.props.onChange({ target: { value: 'reddit.*' } });
+  });
+  await act(async () => {
+    form.props.onSubmit({ preventDefault: jest.fn() });
+  });
+
+  expect(renderer.root.findByProps({ role: 'alert' }).children.join(''))
+    .toBe('Please enter a valid domain (e.g. instagram.com).');
+  expect(renderer.root.findByProps({ id: 'site' }).props.value).toBe('reddit.*');
+
+  renderer.unmount();
+});

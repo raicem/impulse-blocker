@@ -10,6 +10,7 @@ export default class WaitCountdown extends React.Component {
     this.state = { progress: 0 };
     this.waitTimer = null;
     this.completed = false;
+    this.cancelButtonRef = React.createRef();
 
     this.updateProgress = this.updateProgress.bind(this);
   }
@@ -17,6 +18,13 @@ export default class WaitCountdown extends React.Component {
   componentDidMount() {
     this.startedAt = Date.now();
     this.waitTimer = setInterval(this.updateProgress, 100);
+
+    if (
+      this.cancelButtonRef.current
+      && typeof this.cancelButtonRef.current.focus === 'function'
+    ) {
+      this.cancelButtonRef.current.focus();
+    }
   }
 
   componentWillUnmount() {
@@ -71,6 +79,7 @@ export default class WaitCountdown extends React.Component {
           />
         </div>
         <button
+          ref={this.cancelButtonRef}
           type="button"
           className={cancelButtonClassName}
           onClick={onCancel}

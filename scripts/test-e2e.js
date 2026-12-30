@@ -457,6 +457,12 @@ async function assertPopupControlsAndPauseFlow(driver, optionsUrl, popupUrl, tar
   await openOptions(driver, optionsUrl);
   await clickButton(driver, 'Delete');
   await waitForText(driver, By.css('.wait-section__label'), 'Removing localhost');
+  const activeModalButtonText = await driver.executeScript(() => (
+    document.activeElement && document.activeElement.closest('.wait-modal')
+      ? document.activeElement.textContent.trim()
+      : null
+  ));
+  assert.equal(activeModalButtonText, 'Cancel');
   await clickButton(driver, 'Cancel');
   await driver.wait(async () => (
     (await driver.findElements(By.css('.wait-modal'))).length === 0
