@@ -153,13 +153,39 @@ export default class PauseDurationsEditor extends React.Component {
 
     return (
       <div className="pause-durations">
-        <div className="pause-durations__header">
-          <div className="pause-durations__heading">
-            <span className="pause-durations__title">Customize pause durations</span>
-            <p className="pause-durations__subtitle">
-              Remove defaults or add your own durations to choose which pause buttons appear in the popup.
-            </p>
-          </div>
+        <div className="pause-durations__bar">
+          <ul className="pause-durations__list" aria-label="Configured pause durations">
+            {durations.map((minutes) => {
+              const label = formatPauseDuration(minutes);
+              return (
+                <li key={minutes} className="pause-durations__chip">
+                  <span className="pause-durations__chip-label">{label}</span>
+                  <button
+                    type="button"
+                    className="pause-durations__remove"
+                    aria-label={`Remove ${label}`}
+                    title={isSingle ? 'At least one pause duration is required' : `Remove ${label}`}
+                    disabled={isSingle}
+                    onClick={() => this.handleRemove(minutes)}
+                  >
+                    ×
+                  </button>
+                </li>
+              );
+            })}
+            {!isAtLimit && !isAdding && (
+              <li>
+                <button
+                  ref={this.addToggleRef}
+                  type="button"
+                  className="pause-durations__add-toggle"
+                  onClick={this.handleOpenAdd}
+                >
+                  + Add
+                </button>
+              </li>
+            )}
+          </ul>
           {showReset && (
             <button
               type="button"
@@ -170,39 +196,6 @@ export default class PauseDurationsEditor extends React.Component {
             </button>
           )}
         </div>
-
-        <ul className="pause-durations__list" aria-label="Configured pause durations">
-          {durations.map((minutes) => {
-            const label = formatPauseDuration(minutes);
-            return (
-              <li key={minutes} className="pause-durations__chip">
-                <span className="pause-durations__chip-label">{label}</span>
-                <button
-                  type="button"
-                  className="pause-durations__remove"
-                  aria-label={`Remove ${label}`}
-                  title={isSingle ? 'At least one pause duration is required' : `Remove ${label}`}
-                  disabled={isSingle}
-                  onClick={() => this.handleRemove(minutes)}
-                >
-                  ×
-                </button>
-              </li>
-            );
-          })}
-          {!isAtLimit && !isAdding && (
-            <li>
-              <button
-                ref={this.addToggleRef}
-                type="button"
-                className="pause-durations__add-toggle"
-                onClick={this.handleOpenAdd}
-              >
-                + Add
-              </button>
-            </li>
-          )}
-        </ul>
 
         {isSingle && (
           <p className="pause-durations__hint">

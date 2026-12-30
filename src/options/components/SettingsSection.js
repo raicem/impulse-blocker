@@ -63,10 +63,8 @@ export default class SettingsSection extends React.Component {
 
     return (
       <div className="settings">
-        <h3 className="settings__header">Settings</h3>
-
-        <div className="settings__group">
-          <h4 className="settings__group-title">Stopping the blocker</h4>
+        <section className="settings__group">
+          <h3 className="settings__group-title">Stopping the blocker</h3>
           <div className="settings__list">
             <div className="form-group">
               <input
@@ -84,18 +82,18 @@ export default class SettingsSection extends React.Component {
                 }}
               />
               <div className="form-group__text">
-                <label htmlFor="delayBeforeStopping">Wait before stopping blocker</label>
+                <label htmlFor="delayBeforeStopping">Wait before stopping</label>
                 <p className="form-group__description">
-                  Adds an increasing wait time before pausing, turning off, or
-                  unblocking sites while the blocker is active.
+                  The wait gets longer each time you pause, turn off, or unblock
+                  a site.
                 </p>
               </div>
             </div>
           </div>
-        </div>
+        </section>
 
-        <div className="settings__group">
-          <h4 className="settings__group-title">Popup</h4>
+        <section className="settings__group">
+          <h3 className="settings__group-title">Popup</h3>
           <div className="settings__list">
             <div className="form-group">
               <input
@@ -113,10 +111,7 @@ export default class SettingsSection extends React.Component {
                 }}
               />
               <div className="form-group__text">
-                <label htmlFor="onOffButton">Show on/off buttons in popup</label>
-                <p className="form-group__description">
-                  Adds buttons to turn the blocker on and off from the popup.
-                </p>
+                <label htmlFor="onOffButton">Show on/off buttons</label>
               </div>
             </div>
             <div className="form-group">
@@ -133,11 +128,7 @@ export default class SettingsSection extends React.Component {
                 }}
               />
               <div className="form-group__text">
-                <label htmlFor="pauseButtons">Show pause buttons in popup</label>
-                <p className="form-group__description">
-                  Adds buttons to pause the blocker for a set time from the
-                  popup.
-                </p>
+                <label htmlFor="pauseButtons">Show pause buttons</label>
                 {showPauseButtons && (
                   <PauseDurationsEditor
                     durations={pauseDurations}
@@ -147,17 +138,14 @@ export default class SettingsSection extends React.Component {
               </div>
             </div>
           </div>
-        </div>
+        </section>
 
-        <div className="settings__group">
-          <h4 className="settings__group-title">Appearance</h4>
+        <section className="settings__group">
+          <h3 className="settings__group-title">Appearance</h3>
           <div className="settings__list">
             <div className="form-group form-group--control">
               <div className="form-group__text">
                 <span className="form-group__label" id="themeLabel">Theme</span>
-                <p className="form-group__description">
-                  Follow your browser theme or choose light or dark appearance.
-                </p>
               </div>
               <div className="unit-toggle" role="group" aria-labelledby="themeLabel">
                 <button
@@ -187,7 +175,7 @@ export default class SettingsSection extends React.Component {
               </div>
             </div>
           </div>
-        </div>
+        </section>
       </div>
     );
   }

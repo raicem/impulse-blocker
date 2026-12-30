@@ -19,7 +19,8 @@ export default function DomainListItem({
           Include subdomains
         </label>
         <button
-          className="button button--ghost button--small"
+          type="button"
+          className="blocklist__remove"
           onClick={() => onClick(domain)}
           disabled={disabled}
         >

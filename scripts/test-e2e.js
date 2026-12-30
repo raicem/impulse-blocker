@@ -246,7 +246,7 @@ async function assertOptionsPage(driver, optionsUrl, popupUrl) {
   await openOptions(driver, optionsUrl);
   assert.equal(await driver.getTitle(), 'Impulse Blocker');
   await waitForText(driver, By.css('.blocklist__header'), 'Blocked sites');
-  await waitForText(driver, By.css('.settings__header'), 'Settings');
+  await waitForText(driver, By.css('.settings__group-title'), 'Stopping the blocker');
 
   await setCheckbox(driver, 'onOffButton', false);
   await setCheckbox(driver, 'pauseButtons', false);
