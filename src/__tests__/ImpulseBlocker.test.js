@@ -816,3 +816,31 @@ test('overlapping addToBlockList calls persist all sites and handle missing init
 
   expect(storedSites.map((site) => site.domain)).toEqual(['a.com', 'b.com', 'c.com']);
 });
+
+test('attachWebRequestListener skips re-attaching when match patterns are unchanged and re-attaches after stop', async () => {
+  let storedSites = [Website.create('example.com')];
+  storageHandler.getBlockedWebsites = jest.fn(async () => ({ sites: storedSites }));
+  storageHandler.getStatus = jest.fn(async () => ({ status: extensionStatus.ON }));
+
+  const blocker = new ImpulseBlocker(storageHandler);
+
+  await blocker.attachWebRequestListener();
+  expect(global.browser.webRequest.onBeforeRequest.removeListener).toHaveBeenCalledTimes(1);
+  expect(global.browser.webRequest.onBeforeRequest.addListener).toHaveBeenCalledTimes(1);
+
+  // Calling again with identical patterns must not tear down and re-add the listener.
+  await blocker.attachWebRequestListener();
+  expect(global.browser.webRequest.onBeforeRequest.removeListener).toHaveBeenCalledTimes(1);
+  expect(global.browser.webRequest.onBeforeRequest.addListener).toHaveBeenCalledTimes(1);
+
+  // Changing patterns re-attaches.
+  storedSites = [{ ...Website.create('example.com'), includeSubdomains: false }];
+  await blocker.attachWebRequestListener();
+  expect(global.browser.webRequest.onBeforeRequest.removeListener).toHaveBeenCalledTimes(2);
+  expect(global.browser.webRequest.onBeforeRequest.addListener).toHaveBeenCalledTimes(2);
+
+  // Stopping clears the cached patterns so starting again re-attaches.
+  await blocker.stop(false);
+  await blocker.attachWebRequestListener();
+  expect(global.browser.webRequest.onBeforeRequest.addListener).toHaveBeenCalledTimes(3);
+});

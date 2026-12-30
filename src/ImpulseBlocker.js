@@ -15,6 +15,7 @@ class ImpulseBlocker {
     this.storageHandler = storageHandler;
     this.pauseTimer = null;
     this.operationQueue = Promise.resolve();
+    this.attachedPatternsKey = null;
 
     this.boot = this.boot.bind(this);
     this.enqueueOperation = this.enqueueOperation.bind(this);
@@ -131,6 +132,12 @@ class ImpulseBlocker {
         }
       }, []);
       const domainsToBlock = createMatchPatterns(normalizedSites);
+      const patternsKey = JSON.stringify(domainsToBlock);
+
+      if (this.attachedPatternsKey === patternsKey) {
+        return true;
+      }
+
       browser.webRequest.onBeforeRequest.removeListener(redirectToBlockedPage);
 
       if (domainsToBlock.length > 0) {
@@ -140,6 +147,8 @@ class ImpulseBlocker {
           ["blocking"],
         );
       }
+
+      this.attachedPatternsKey = patternsKey;
 
       return true;
     });
@@ -170,6 +179,7 @@ class ImpulseBlocker {
       await browser.webRequest.onBeforeRequest.removeListener(
         redirectToBlockedPage,
       );
+      this.attachedPatternsKey = null;
       await PopupIcon.off();
       await this.enableBlockedTabs();
     });
@@ -244,6 +254,7 @@ class ImpulseBlocker {
     return this.enqueueOperation(async () => {
       this.clearPauseTimer();
       browser.webRequest.onBeforeRequest.removeListener(redirectToBlockedPage);
+      this.attachedPatternsKey = null;
 
       const pausedUntil = dayjs().add(duration, "seconds");
 
