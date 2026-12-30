@@ -4,7 +4,7 @@
       "@babel/env",
       {
         "targets": {
-          "firefox": "60"
+          "firefox": "115"
         },
         "useBuiltIns": "entry",
         "corejs": "3" 
