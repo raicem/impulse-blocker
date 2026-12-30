@@ -369,3 +369,85 @@ test('syncs status, bypass count, settings, and sites when storage changes from 
   expect(global.browser.storage.onChanged.removeListener).toHaveBeenCalledTimes(1);
   expect(storageListeners.size).toBe(0);
 });
+
+test('rapid pause duration removals do not restore previously removed chips while saves are in flight', async () => {
+  const pendingResolvers = [];
+  let currentSettings = [
+    { key: SettingTypes.SHOW_ON_OFF_BUTTONS_IN_POPUP, value: SettingTypes.ON },
+    { key: SettingTypes.SHOW_PAUSE_BUTTONS_IN_POPUP, value: SettingTypes.ON },
+    { key: SettingTypes.PAUSE_DURATIONS, value: [5, 10, 15] },
+    { key: SettingTypes.DELAY_BEFORE_STOPPING, value: SettingTypes.OFF },
+  ];
+
+  global.browser.runtime.sendMessage.mockImplementation((message) => {
+    switch (message.type) {
+      case MessageTypes.GET_BLOCKED_SITES_LIST:
+        return Promise.resolve([]);
+      case MessageTypes.GET_EXTENSION_STATUS:
+        return Promise.resolve({
+          extensionStatus: ExtensionStatusTypes.ON,
+          pausedUntil: null,
+          bypassAttemptCount: 0,
+          extensionSettings: currentSettings,
+        });
+      case MessageTypes.UPDATE_EXTENSION_SETTING:
+        return new Promise((resolve) => {
+          pendingResolvers.push(() => {
+            currentSettings = [
+              ...currentSettings.filter((s) => s.key !== message.key),
+              { key: message.key, value: message.value },
+            ];
+            resolve(currentSettings);
+          });
+        });
+      default:
+        return Promise.resolve(null);
+    }
+  });
+
+  let renderer;
+  await act(async () => {
+    renderer = TestRenderer.create(<Options />);
+  });
+
+  // Remove 5 Minutes, then immediately remove 10 Minutes before the first save resolves.
+  const removeFive = renderer.root.findByProps({ 'aria-label': 'Remove 5 Minutes' });
+  await act(async () => {
+    removeFive.props.onClick();
+  });
+
+  const removeTen = renderer.root.findByProps({ 'aria-label': 'Remove 10 Minutes' });
+  await act(async () => {
+    removeTen.props.onClick();
+  });
+
+  expect(global.browser.runtime.sendMessage).toHaveBeenCalledWith({
+    type: MessageTypes.UPDATE_EXTENSION_SETTING,
+    key: SettingTypes.PAUSE_DURATIONS,
+    value: [10, 15],
+  });
+  expect(global.browser.runtime.sendMessage).toHaveBeenCalledWith({
+    type: MessageTypes.UPDATE_EXTENSION_SETTING,
+    key: SettingTypes.PAUSE_DURATIONS,
+    value: [15],
+  });
+
+  // Resolving the first in-flight save must not revert the UI back to [10, 15].
+  await act(async () => {
+    pendingResolvers[0]();
+  });
+  expect(
+    renderer.root.findAllByProps({ className: 'pause-durations__chip-label' })
+      .map((n) => n.children.join('')),
+  ).toEqual(['15 Minutes']);
+
+  await act(async () => {
+    pendingResolvers[1]();
+  });
+  expect(
+    renderer.root.findAllByProps({ className: 'pause-durations__chip-label' })
+      .map((n) => n.children.join('')),
+  ).toEqual(['15 Minutes']);
+
+  renderer.unmount();
+});

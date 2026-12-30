@@ -27,6 +27,56 @@ test('it can update extension settings', () => {
   });
 });
 
+test('updateSetting awaits storage persistence and serializes concurrent writes', async () => {
+  let storedSettings = [{ key: 'key1', value: 'value1' }];
+  let resolveFirstSet;
+
+  global.browser.storage.local.get = jest.fn(async () => ({
+    extensionSettings: storedSettings,
+  }));
+
+  global.browser.storage.local.set = jest.fn(({ extensionSettings }) => {
+    if (!resolveFirstSet) {
+      return new Promise((resolve) => {
+        resolveFirstSet = () => {
+          storedSettings = extensionSettings;
+          resolve();
+        };
+      });
+    }
+    storedSettings = extensionSettings;
+    return Promise.resolve();
+  });
+
+  let firstResolved = false;
+  const firstUpdate = storageHandler.updateSetting('key2', 'value2').then((result) => {
+    firstResolved = true;
+    return result;
+  });
+  const secondUpdate = storageHandler.updateSetting('key3', 'value3');
+
+  // Let get() resolve and enter the first set()
+  await Promise.resolve();
+  await Promise.resolve();
+
+  expect(firstResolved).toBe(false);
+  expect(global.browser.storage.local.set).toHaveBeenCalledTimes(1);
+
+  resolveFirstSet();
+  const [firstResult, secondResult] = await Promise.all([firstUpdate, secondUpdate]);
+
+  expect(firstResult).toStrictEqual([
+    { key: 'key1', value: 'value1' },
+    { key: 'key2', value: 'value2' },
+  ]);
+  expect(secondResult).toStrictEqual([
+    { key: 'key1', value: 'value1' },
+    { key: 'key2', value: 'value2' },
+    { key: 'key3', value: 'value3' },
+  ]);
+  expect(storedSettings).toStrictEqual(secondResult);
+});
+
 test('it can read the daily bypass attempt count', () => {
   global.browser.storage.local.get = jest.fn().mockResolvedValue({
     bypassAttemptCount: 2,

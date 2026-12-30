@@ -28,6 +28,7 @@ export default class Options extends React.Component {
 
     this.dailyStatusTimer = null;
     this.mounted = false;
+    this.pendingSettingsUpdates = 0;
 
     this.handleSubmit = this.handleSubmit.bind(this);
     this.handleChange = this.handleChange.bind(this);
@@ -90,12 +91,14 @@ export default class Options extends React.Component {
       return;
     }
 
-    this.setState({
+    this.setState((prevState) => ({
       extensionStatus: statusResponse.extensionStatus,
       pausedUntil: statusResponse.pausedUntil,
       bypassAttemptCount: statusResponse.bypassAttemptCount || 0,
-      extensionSettings: statusResponse.extensionSettings || [],
-    });
+      extensionSettings: this.pendingSettingsUpdates > 0
+        ? prevState.extensionSettings
+        : (statusResponse.extensionSettings || []),
+    }));
   }
 
   handleStorageChanged(changes, areaName) {
@@ -110,12 +113,15 @@ export default class Options extends React.Component {
     const statusKeys = [
       'status',
       'pausedUntil',
-      'extensionSettings',
       'bypassAttemptCount',
       'bypassAttemptCountDate',
     ];
+    const hasStatusChange = statusKeys.some((key) => changes[key] !== undefined);
+    const hasExternalSettingsChange = (
+      changes.extensionSettings !== undefined && this.pendingSettingsUpdates === 0
+    );
 
-    if (statusKeys.some((key) => changes[key] !== undefined)) {
+    if (hasStatusChange || hasExternalSettingsChange) {
       this.refreshStatus();
     }
   }
@@ -299,6 +305,15 @@ export default class Options extends React.Component {
   }
 
   applySettingChange(key, value) {
+    this.pendingSettingsUpdates += 1;
+
+    this.setState((prevState) => ({
+      extensionSettings: [
+        ...prevState.extensionSettings.filter((setting) => setting.key !== key),
+        { key, value },
+      ],
+    }));
+
     return browser.runtime
       .sendMessage({
         type: MessageTypes.UPDATE_EXTENSION_SETTING,
@@ -306,9 +321,20 @@ export default class Options extends React.Component {
         value,
       })
       .then((response) => {
-        this.setState({
-          extensionSettings: response,
-        });
+        this.pendingSettingsUpdates = Math.max(0, this.pendingSettingsUpdates - 1);
+
+        if (this.mounted && this.pendingSettingsUpdates === 0 && Array.isArray(response)) {
+          this.setState({
+            extensionSettings: response,
+          });
+        }
+      })
+      .catch(() => {
+        this.pendingSettingsUpdates = Math.max(0, this.pendingSettingsUpdates - 1);
+
+        if (this.mounted && this.pendingSettingsUpdates === 0) {
+          this.refreshStatus();
+        }
       });
   }
 
