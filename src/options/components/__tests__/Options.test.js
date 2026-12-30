@@ -8,12 +8,28 @@ import WaitCountdown from '../../../components/WaitCountdown';
 import { MIN_WAIT_DURATION_MS } from '../../../utils/waitDuration';
 import Options from '../Options';
 
+const storageListeners = new Set();
+
 global.browser = {
   runtime: {
     sendMessage: jest.fn(),
     getManifest: () => ({ version: '1.6.0' }),
   },
+  storage: {
+    onChanged: {
+      addListener: jest.fn((listener) => {
+        storageListeners.add(listener);
+      }),
+      removeListener: jest.fn((listener) => {
+        storageListeners.delete(listener);
+      }),
+    },
+  },
 };
+
+function emitStorageChange(changes, areaName = 'local') {
+  storageListeners.forEach((listener) => listener(changes, areaName));
+}
 
 function createMessageHandler({
   sites = [{ domain: 'example.com', includeSubdomains: true }],
@@ -84,6 +100,9 @@ beforeEach(() => {
   jest.useFakeTimers();
   jest.setSystemTime(new Date('2026-08-31T12:00:00.000Z'));
   global.browser.runtime.sendMessage.mockReset();
+  storageListeners.clear();
+  global.browser.storage.onChanged.addListener.mockClear();
+  global.browser.storage.onChanged.removeListener.mockClear();
 });
 
 afterEach(() => {
@@ -277,4 +296,76 @@ test('customizing pause durations persists the updated list and hides editor whe
   expect(renderer.root.findAllByProps({ className: 'pause-durations' }).length).toBe(0);
 
   renderer.unmount();
+});
+
+test('syncs status, bypass count, settings, and sites when storage changes from another view', async () => {
+  let currentStatus = ExtensionStatusTypes.OFF;
+  let currentAttempts = 0;
+  let currentSites = [{ domain: 'example.com', includeSubdomains: true }];
+
+  global.browser.runtime.sendMessage.mockImplementation(async (message) => {
+    switch (message.type) {
+      case MessageTypes.GET_BLOCKED_SITES_LIST:
+        return currentSites;
+      case MessageTypes.GET_EXTENSION_STATUS:
+        return {
+          extensionStatus: currentStatus,
+          pausedUntil: null,
+          bypassAttemptCount: currentAttempts,
+          extensionSettings: [
+            { key: SettingTypes.SHOW_ON_OFF_BUTTONS_IN_POPUP, value: SettingTypes.ON },
+            { key: SettingTypes.SHOW_PAUSE_BUTTONS_IN_POPUP, value: SettingTypes.ON },
+            { key: SettingTypes.DELAY_BEFORE_STOPPING, value: SettingTypes.ON },
+          ],
+        };
+      default:
+        return null;
+    }
+  });
+
+  let renderer;
+  await act(async () => {
+    renderer = TestRenderer.create(<Options />);
+  });
+
+  // Simulate turning the blocker on, escalating bypass attempts, and adding a site in the popup.
+  currentStatus = ExtensionStatusTypes.ON;
+  currentAttempts = 2;
+  currentSites = [
+    { domain: 'example.com', includeSubdomains: true },
+    { domain: 'news.com', includeSubdomains: true },
+  ];
+
+  await act(async () => {
+    emitStorageChange({
+      status: { oldValue: ExtensionStatusTypes.OFF, newValue: ExtensionStatusTypes.ON },
+      bypassAttemptCount: { oldValue: 0, newValue: 2 },
+      sites: { oldValue: [], newValue: currentSites },
+    });
+  });
+
+  // Synced sites appear in the list.
+  expect(
+    renderer.root.findAllByProps({ className: 'blocklist__domain' }).map((n) => n.children.join('')),
+  ).toEqual(['example.com', 'news.com']);
+
+  // Deleting a site now enforces the delay with the synced escalated wait duration (10s for 2 attempts).
+  const deleteButtons = renderer.root.findAllByType('button')
+    .filter((btn) => btn.children.join('') === 'Delete');
+  await act(async () => {
+    deleteButtons[0].props.onClick();
+  });
+
+  expect(renderer.root.findByType(WaitCountdown).props.waitDuration).toBe(10000);
+
+  // Non-local storage changes are ignored.
+  const callsBeforeSyncArea = global.browser.runtime.sendMessage.mock.calls.length;
+  await act(async () => {
+    emitStorageChange({ status: { newValue: ExtensionStatusTypes.OFF } }, 'sync');
+  });
+  expect(global.browser.runtime.sendMessage.mock.calls.length).toBe(callsBeforeSyncArea);
+
+  renderer.unmount();
+  expect(global.browser.storage.onChanged.removeListener).toHaveBeenCalledTimes(1);
+  expect(storageListeners.size).toBe(0);
 });

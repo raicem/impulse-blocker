@@ -27,6 +27,7 @@ export default class Options extends React.Component {
     };
 
     this.dailyStatusTimer = null;
+    this.mounted = false;
 
     this.handleSubmit = this.handleSubmit.bind(this);
     this.handleChange = this.handleChange.bind(this);
@@ -39,21 +40,45 @@ export default class Options extends React.Component {
     this.completePendingAction = this.completePendingAction.bind(this);
     this.cancelPendingAction = this.cancelPendingAction.bind(this);
     this.refreshStatus = this.refreshStatus.bind(this);
+    this.refreshBlockedSites = this.refreshBlockedSites.bind(this);
+    this.handleStorageChanged = this.handleStorageChanged.bind(this);
     this.scheduleDailyStatusRefresh = this.scheduleDailyStatusRefresh.bind(this);
   }
 
   async componentDidMount() {
+    this.mounted = true;
+
+    if (browser.storage && browser.storage.onChanged) {
+      browser.storage.onChanged.addListener(this.handleStorageChanged);
+    }
+
+    await Promise.all([
+      this.refreshBlockedSites(),
+      this.refreshStatus(),
+    ]);
+
+    if (this.mounted) {
+      this.scheduleDailyStatusRefresh();
+    }
+  }
+
+  componentWillUnmount() {
+    this.mounted = false;
+    clearTimeout(this.dailyStatusTimer);
+
+    if (browser.storage && browser.storage.onChanged) {
+      browser.storage.onChanged.removeListener(this.handleStorageChanged);
+    }
+  }
+
+  async refreshBlockedSites() {
     const sites = await browser.runtime.sendMessage({
       type: MessageTypes.GET_BLOCKED_SITES_LIST,
     });
 
-    await this.refreshStatus();
-    this.setState({ blockedSites: sites });
-    this.scheduleDailyStatusRefresh();
-  }
-
-  componentWillUnmount() {
-    clearTimeout(this.dailyStatusTimer);
+    if (this.mounted) {
+      this.setState({ blockedSites: sites });
+    }
   }
 
   async refreshStatus() {
@@ -61,12 +86,38 @@ export default class Options extends React.Component {
       type: MessageTypes.GET_EXTENSION_STATUS,
     });
 
+    if (!this.mounted) {
+      return;
+    }
+
     this.setState({
       extensionStatus: statusResponse.extensionStatus,
       pausedUntil: statusResponse.pausedUntil,
       bypassAttemptCount: statusResponse.bypassAttemptCount || 0,
       extensionSettings: statusResponse.extensionSettings || [],
     });
+  }
+
+  handleStorageChanged(changes, areaName) {
+    if (areaName && areaName !== 'local') {
+      return;
+    }
+
+    if (changes.sites !== undefined) {
+      this.refreshBlockedSites();
+    }
+
+    const statusKeys = [
+      'status',
+      'pausedUntil',
+      'extensionSettings',
+      'bypassAttemptCount',
+      'bypassAttemptCountDate',
+    ];
+
+    if (statusKeys.some((key) => changes[key] !== undefined)) {
+      this.refreshStatus();
+    }
   }
 
   scheduleDailyStatusRefresh() {
