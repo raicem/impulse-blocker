@@ -10,10 +10,12 @@ const outputPath = path.join(outputDir, outputName);
 const archivePrefix = `impulse-blocker-${manifest.version}-source/`;
 
 const excludedDirectories = new Set([
+  '.agents',
   '.git',
   '.idea',
   'extension/dist',
   'node_modules',
+  'test-results',
   'web-ext-artifacts',
 ]);
 
